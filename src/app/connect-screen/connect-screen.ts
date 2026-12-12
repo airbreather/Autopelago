@@ -11,11 +11,13 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 import { disabled, form, FormField, max, min, required } from '@angular/forms/signals';
 import { Title } from '@angular/platform-browser';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, type NavigationExtras, Router } from '@angular/router';
 import { TinyColor } from '@ctrl/tinycolor';
+import { skip, Subject, switchMap, throttleTime } from 'rxjs';
 import versionInfo from '../../version-info.json';
 import { applyPixelColors, getPixelTones } from '../utils/color-helpers';
 import { elementSizeSignal } from '../utils/element-size';
@@ -254,22 +256,25 @@ export class ConnectScreen {
       hostState.reset();
     });
 
-    let firstLoad = true;
+    const navigateTarget = new Subject<NavigationExtras>();
     effect(() => {
       const state = this.form().value();
       saveToStorage(state);
-      if (firstLoad) {
-        firstLoad = false;
-      }
-      else {
-        void this.#router.navigate([], {
-          relativeTo: this.#route,
-          queryParams: queryParamsFromConnectScreenState(state),
-          queryParamsHandling: 'replace',
-          replaceUrl: true,
-        });
-      }
+      navigateTarget.next({
+        relativeTo: this.#route,
+        queryParams: queryParamsFromConnectScreenState(state),
+        queryParamsHandling: 'replace',
+        replaceUrl: true,
+      });
     });
+    // navigate calls are dropped when throttled by the browser.
+    // throttle them ourselves so that the last call still sticks.
+    navigateTarget.pipe(
+      takeUntilDestroyed(),
+      skip(1),
+      throttleTime(100, undefined, { leading: true, trailing: true }),
+      switchMap(extras => this.#router.navigate([], extras)),
+    ).subscribe();
 
     const initialImageDraw = effect(() => {
       const canvas = this.personalizeButtonCanvas().nativeElement.getContext('2d');

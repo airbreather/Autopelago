@@ -105,6 +105,14 @@ input[type='submit'],input[type='image'],button {
   text-wrap: nowrap;
 }
 
+.filler-square {
+  background-color: theme.$cheese;
+}
+
+.normative-aura-lit {
+  color: theme.$aura-lit;
+}
+
 .item-text.filler {
   color: theme.$item-filler;
 }

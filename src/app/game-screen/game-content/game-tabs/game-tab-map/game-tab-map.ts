@@ -51,7 +51,7 @@ import { watchAnimations } from './watch-animations';
             class="map-positioned filler"
             [style.--ap-left-base.px]="f.coords[0]" [style.--ap-top-base.px]="f.coords[1]">
             <div
-              #fillerSquare [tabindex]="$index + 1999" class="pointer-interactive"
+              #fillerSquare [tabindex]="$index + 1999" class="pointer-interactive filler-square"
               [class.hyper-focus]="hyperFocusLocation() === f.loc" [attr.data-location-id]="f.loc"
               appTooltip [tooltipContext]="tooltipContext" (tooltipOriginChange)="setTooltipOrigin(f.loc, $event, true)"
               (click)="setOrClearHyperFocus(f.loc)" (keyup.enter)="setOrClearHyperFocus(f.loc)" (keyup.space)="setOrClearHyperFocus(f.loc)">
@@ -241,11 +241,10 @@ import { watchAnimations } from './watch-animations';
       border-radius: 0;
       left: calc(var(--ap-left-base, 8px) * var(--ap-scale, 4));
       top: calc(var(--ap-top-base, 8px) * var(--ap-scale, 4));
-      > div {
+      > .filler-square {
         width: 100%;
         height: 100%;
         border-radius: 0;
-        background-color: yellow;
         filter: drop-shadow(3.4px 3.4px 3.4px black);
         transform: translate(-50%, -50%);
       }

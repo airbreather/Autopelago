@@ -33,28 +33,28 @@ import { PerformanceInsensitiveAnimatableState } from '../performance-insensitiv
       </div>
       <div class="normative-auras">
         <div class="normative-aura">
-          <span class="normative" [class.lit]="distraction() > 0">Distract</span>
-          <span class="normative normative-extra" [class.lit]="distraction() > 1">(x2)</span>
-          <span class="normative normative-extra" [class.lit]="distraction() > 2">(x3)</span>
+          <span class="normative" [class.normative-aura-lit]="distraction() > 0">Distract</span>
+          <span class="normative normative-extra" [class.normative-aura-lit]="distraction() > 1">(x2)</span>
+          <span class="normative normative-extra" [class.normative-aura-lit]="distraction() > 2">(x3)</span>
         </div>
         <div class="normative-aura normative-right">
-          <span class="normative" [class.lit]="startled() > 0">Startle</span>
-          <span class="normative normative-extra" [class.lit]="startled() > 1">(x2)</span>
-          <span class="normative normative-extra" [class.lit]="startled() > 2">(x3)</span>
+          <span class="normative" [class.normative-aura-lit]="startled() > 0">Startle</span>
+          <span class="normative normative-extra" [class.normative-aura-lit]="startled() > 1">(x2)</span>
+          <span class="normative normative-extra" [class.normative-aura-lit]="startled() > 2">(x3)</span>
         </div>
         <div class="normative-aura">
-          <span class="normative" [class.lit]="smart()">Smart</span>
+          <span class="normative" [class.normative-aura-lit]="smart()">Smart</span>
         </div>
         <div class="normative-aura normative-right">
-          <span class="normative" [class.lit]="conspiratorial()">Conspiratorial</span>
+          <span class="normative" [class.normative-aura-lit]="conspiratorial()">Conspiratorial</span>
         </div>
         <div class="normative-aura">
-          <span class="normative" [class.lit]="stylish() > 0">Style</span>
-          <span class="normative normative-extra" [class.lit]="stylish() > 1">(x2)</span>
-          <span class="normative normative-extra" [class.lit]="stylish() > 2">(x3+)</span>
+          <span class="normative" [class.normative-aura-lit]="stylish() > 0">Style</span>
+          <span class="normative normative-extra" [class.normative-aura-lit]="stylish() > 1">(x2)</span>
+          <span class="normative normative-extra" [class.normative-aura-lit]="stylish() > 2">(x3+)</span>
         </div>
         <div class="normative-aura normative-right">
-          <span class="normative" [class.lit]="confidence()">Confidence</span>
+          <span class="normative" [class.normative-aura-lit]="confidence()">Confidence</span>
         </div>
       </div>
     </details>
@@ -161,11 +161,10 @@ import { PerformanceInsensitiveAnimatableState } from '../performance-insensitiv
     }
 
     .normative {
-      color: #606060;
       margin-right: 5px;
 
-      &.lit {
-        color: yellow;
+      &:not(.normative-aura-lit) {
+        color: #606060;
       }
     }
 
