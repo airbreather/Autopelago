@@ -201,7 +201,6 @@ export class ConnectScreen {
   readonly #formModel = signal(connectStateFromStorageModifiedByQueryParams(this.#route.snapshot.queryParamMap));
 
   protected readonly form = form(this.#formModel, (schemaPath) => {
-    /* eslint-disable @typescript-eslint/unbound-method */
     required(schemaPath.slot);
     required(schemaPath.host);
     required(schemaPath.port);
@@ -222,7 +221,6 @@ export class ConnectScreen {
     min(schemaPath.whenStillBlockedIntervalMinutes, 15);
     disabled(schemaPath.whenBecomingUnblocked, { when: ({ valueOf }) => !valueOf(schemaPath.sendChatMessages) });
     disabled(schemaPath.forOneTimeEvents, { when: ({ valueOf }) => !valueOf(schemaPath.sendChatMessages) });
-    /* eslint-enable @typescript-eslint/unbound-method */
   });
 
   constructor() {

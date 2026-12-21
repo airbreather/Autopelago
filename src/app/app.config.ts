@@ -34,6 +34,7 @@ export const appConfig: ApplicationConfig = {
     },
     provideServiceWorker(
       'ngsw-worker.js',
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-class-instance-assignment -- angular/angular#72263
       {
         enabled: !isDevMode(),
         registrationStrategy: 'registerWhenStable:30000',

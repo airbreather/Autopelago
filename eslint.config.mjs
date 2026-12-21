@@ -38,6 +38,7 @@ export default tseslint.config(
       ],
       'curly': 'error',
       'object-curly-spacing': ['error', 'always'],
+      '@stylistic/list-style': ['off'],
       '@stylistic/operator-linebreak': [
         'error',
         'before',
@@ -48,7 +49,7 @@ export default tseslint.config(
         },
       ],
       '@stylistic/quotes': ['error', 'single'],
-      '@typescript-eslint/no-invalid-void-type': ['error', {allowAsThisParameter: true}],
+      '@typescript-eslint/no-invalid-void-type': ['error', { allowAsThisParameter: true }],
       '@typescript-eslint/no-unused-vars': [
         'error',
         {
