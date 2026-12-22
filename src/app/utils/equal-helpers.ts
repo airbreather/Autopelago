@@ -1,6 +1,7 @@
-import BitArray from '@bitarray/typedarray';
+import type BitArray from '@bitarray/typedarray';
+import type { Weighted } from './weighted-sampler';
 
-export function arraysEqual(a: readonly number[], b: readonly number[]) {
+export function arraysEqual<T extends readonly unknown[]>(a: T, b: T) {
   if (a === b) {
     return true;
   }
@@ -10,6 +11,22 @@ export function arraysEqual(a: readonly number[], b: readonly number[]) {
   }
   for (let i = 0; i < a.length; i++) {
     if (a[i] !== b[i]) {
+      return false;
+    }
+  }
+  return true;
+}
+
+export function weightedArraysEqual<T>(a: readonly Weighted<T>[], b: readonly Weighted<T>[]) {
+  if (a === b) {
+    return true;
+  }
+
+  if (a.length !== b.length) {
+    return false;
+  }
+  for (let i = 0; i < a.length; i++) {
+    if (a[i].item !== b[i].item || a[i].weight !== b[i].weight) {
       return false;
     }
   }

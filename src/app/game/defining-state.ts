@@ -1,5 +1,5 @@
 import type BitArray from '@bitarray/typedarray';
-import { List, Set as ImmutableSet } from 'immutable';
+import type { List, Set as ImmutableSet } from 'immutable';
 import type { RandomGenerator } from 'pure-rand/types/RandomGenerator';
 
 import type { AutopelagoUniqueItemKey } from '../data/items';
