@@ -1,11 +1,11 @@
-import { computed, type Signal } from '@angular/core';
+import { computed } from '@angular/core';
 import BitArray from '@bitarray/typedarray';
 import { List } from 'immutable';
 import Queue from 'yocto-queue';
 import type { AutopelagoUniqueItemKey } from '../data/items';
 import { BAKED_DEFINITIONS_BY_VICTORY_LANDMARK } from '../data/resolved-definitions';
 import type { AutopelagoStoredData } from '../data/slot-data';
-import { arraysEqual, bitArraysEqual, weightedArraysEqual } from '../utils/equal-helpers';
+import { arraysEqual, bitArraysEqual } from '../utils/equal-helpers';
 import { createWeightedSampler } from '../utils/weighted-sampler';
 import type { DefiningGameState } from './defining-state';
 import {
@@ -37,7 +37,6 @@ function regionLocksEqual(a: RegionLocks, b: RegionLocks) {
     && bitArraysEqual(a.regionIsLandmarkWithRequirementUnsatisfied, b.regionIsLandmarkWithRequirementUnsatisfied);
 }
 
-const messagesSlice = Symbol();
 export function enrich(definingState: DefiningGameState) {
   const defs = computed(() => BAKED_DEFINITIONS_BY_VICTORY_LANDMARK[definingState.victoryLocationYamlKey]);
   const isStartled = computed(() => definingState.startledCounter > 0);
@@ -252,40 +251,7 @@ export function enrich(definingState: DefiningGameState) {
     forExitBK: createWeightedSampler(definingState.messagesForExitBK),
     forCompletedGoal: createWeightedSampler(definingState.messagesForCompletedGoal),
     forImpendingDoom: createWeightedSampler(definingState.messagesForImpendingDoom),
-    [messagesSlice]: {
-      messagesForChangedTarget: definingState.messagesForChangedTarget,
-      messagesForEnterGoMode: definingState.messagesForEnterGoMode,
-      messagesForEnterBK: definingState.messagesForEnterBK,
-      messagesForRemindBK: definingState.messagesForRemindBK,
-      messagesForExitBK: definingState.messagesForExitBK,
-      messagesForCompletedGoal: definingState.messagesForCompletedGoal,
-      messagesForImpendingDoom: definingState.messagesForImpendingDoom,
-    },
-  }), {
-    equal: (a, b) => {
-      const aMessages = a[messagesSlice];
-      const bMessages = b[messagesSlice];
-      if (aMessages.messagesForImpendingDoom === null) {
-        if (bMessages.messagesForImpendingDoom !== null) {
-          return false;
-        }
-      }
-      else if (bMessages.messagesForImpendingDoom === null) {
-        return false;
-      }
-      else if (!arraysEqual(aMessages.messagesForImpendingDoom, bMessages.messagesForImpendingDoom)) {
-        return false;
-      }
-      return ([
-        'messagesForChangedTarget',
-        'messagesForEnterGoMode',
-        'messagesForEnterBK',
-        'messagesForRemindBK',
-        'messagesForExitBK',
-        'messagesForCompletedGoal',
-      ] as const).every(k => weightedArraysEqual(aMessages[k], bMessages[k]));
-    },
-  });
+  }));
   return {
     ...definingState,
     definingState: {
@@ -348,7 +314,7 @@ export function enrich(definingState: DefiningGameState) {
     nextLocationTowardsTarget,
     canEventuallyAdvance,
     asStoredData,
-    sampleMessage: sampleMessage as Signal<Omit<ReturnType<typeof sampleMessage>, typeof messagesSlice>>,
+    sampleMessage,
   };
 }
 

@@ -11,6 +11,7 @@ import {
 } from '../data/resolved-definitions';
 import { type AutopelagoClientAndData, isLegacySlotData } from '../data/slot-data';
 import { targetLocationEvidenceFromJSONSerializable } from '../game/target-location-evidence';
+import { weightedArraysEqual } from '../utils/equal-helpers';
 import { makePlayerToken } from '../utils/make-player-token';
 import { shuffle } from '../utils/shuffle';
 import { strictObjectEntries } from '../utils/types';
@@ -18,6 +19,7 @@ import { toWeighted } from '../utils/weighted-sampler';
 import { withCleverTimer } from './with-clever-timer';
 import { withGameState } from './with-game-state';
 
+const messagesSlice = Symbol();
 const ONLINE_AND_NOT_GOALED_STATUSES = new Set<ClientStatus>([clientStatuses.connected, clientStatuses.ready, clientStatuses.playing]);
 export const GameStore = signalStore(
   withCleverTimer(),
@@ -244,7 +246,40 @@ export const GameStore = signalStore(
           forExitBK: _wrapMessageTemplate(sampleMessage.forExitBK),
           forCompletedGoal: _wrapMessageTemplate(sampleMessage.forCompletedGoal),
           forImpendingDoom: _wrapMessageTemplate(sampleMessage.forImpendingDoom),
-        } satisfies typeof sampleMessage;
+          [messagesSlice]: {
+            messagesForChangedTarget: store.messagesForChangedTarget(),
+            messagesForEnterGoMode: store.messagesForEnterGoMode(),
+            messagesForEnterBK: store.messagesForEnterBK(),
+            messagesForRemindBK: store.messagesForRemindBK(),
+            messagesForExitBK: store.messagesForExitBK(),
+            messagesForCompletedGoal: store.messagesForCompletedGoal(),
+            messagesForImpendingDoom: store.messagesForImpendingDoom(),
+          },
+        };
+      }, {
+        equal: (a, b) => {
+          const aMessages = a[messagesSlice];
+          const bMessages = b[messagesSlice];
+          if (aMessages.messagesForImpendingDoom === null) {
+            if (bMessages.messagesForImpendingDoom !== null) {
+              return false;
+            }
+          }
+          else if (bMessages.messagesForImpendingDoom === null) {
+            return false;
+          }
+          else if (!weightedArraysEqual(aMessages.messagesForImpendingDoom, bMessages.messagesForImpendingDoom)) {
+            return false;
+          }
+          return ([
+            'messagesForChangedTarget',
+            'messagesForEnterGoMode',
+            'messagesForEnterBK',
+            'messagesForRemindBK',
+            'messagesForExitBK',
+            'messagesForCompletedGoal',
+          ] as const).every(k => weightedArraysEqual(aMessages[k], bMessages[k]));
+        },
       }),
     };
   }),
