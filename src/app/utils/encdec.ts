@@ -1,46 +1,77 @@
-import * as forge from 'node-forge';
+import { gcm } from '@noble/ciphers/aes.js';
+import { blake3 } from '@noble/hashes/blake3.js';
+import { xchacha20poly1305 } from '@noble/ciphers/chacha.js';
+import { sha1 } from '@noble/hashes/legacy.js';
+import { pbkdf2 } from '@noble/hashes/pbkdf2.js';
 
 const STORAGE_KEY = 'autopelago-master-key';
-const SALT = 'this encryption does not need to be super bulletproof, but it really ought not to be trivially breakable';
+const UTF8_ENCODER = new TextEncoder();
+const UTF8_DECODER = new TextDecoder();
 
-function getKey(slotName: string) {
+function getCipher(slotName: string, version: '0' | '1', nonce: Uint8Array) {
   let k = localStorage.getItem(STORAGE_KEY) ?? '';
   if (!k) {
-    k = forge.util.encode64(forge.random.getBytesSync(32));
+    k = crypto.getRandomValues(new Uint8Array(32)).toBase64();
     localStorage.setItem(STORAGE_KEY, k);
   }
-
-  const masterKey = forge.util.decode64(k);
-  // pbkdf2 with 5000 rounds is super old-school and doesn't do a TON to slow down an attacker who's
-  // motivated enough to try to brute-force it. it still raises the bar a little bit, and it comes
-  // with node-forge, so we might as well.
-  return forge.pkcs5.pbkdf2(masterKey, slotName + SALT, 5000, 32);
+  // v0 did some key stretching. it was pointless then, and even more pointless now. more likely than not, the only
+  // real-world "protection" this adds is "protecting" it from being decrypted by other crypto libraries that might not
+  // happen to make it as easy or streamlined to use such an absolutely weaksauce stretching function. it also used a
+  // really crappy "encoding", being built atop node-forge which used strings for everything.
+  //
+  // for v1, we still do a derivation step, just no stretching.
+  return version === '0'
+    ? gcm(pbkdf2(sha1, Uint8Array.fromBase64(k), encodeSlotNameForV0(slotName), { c: 5000, dkLen: 32 }), nonce)
+    : xchacha20poly1305(blake3(UTF8_ENCODER.encode(slotName), { key: Uint8Array.fromBase64(k) }), nonce);
 }
 
 export function encrypt(slotName: string, plaintext: string) {
-  const iv = forge.random.getBytesSync(12);
-  const cipher = forge.cipher.createCipher('AES-GCM', getKey(slotName));
-  cipher.start({ iv: iv, tagLength: 128 });
-  cipher.update(forge.util.createBuffer(forge.util.encodeUtf8(plaintext)));
-  cipher.finish();
-  const ciphertext = cipher.output.getBytes();
-  const tag = cipher.mode.tag.getBytes();
-  return '0' + forge.util.encode64(iv + tag + ciphertext);
+  const nonce = crypto.getRandomValues(new Uint8Array(24));
+  const cipher = getCipher(slotName, '1', nonce);
+
+  const ciphertextAndTag = cipher.encrypt(UTF8_ENCODER.encode(plaintext));
+  const payload = new Uint8Array(nonce.length + ciphertextAndTag.length);
+  payload.set(nonce, 0);
+  payload.set(ciphertextAndTag, nonce.length);
+  return `1${payload.toBase64()}`;
 }
 
 export function decrypt(slotName: string, payloadEncoded: string) {
-  const raw = forge.util.decode64(payloadEncoded.slice(1));
-  if (raw.length < 12 + 16) {
+  const v0 = payloadEncoded.startsWith('0');
+  const nonceLength = v0 ? 12 : 24;
+  const raw = Uint8Array.fromBase64(payloadEncoded.slice(1));
+  if (raw.length < nonceLength + 16) {
     throw new Error('Invalid payload');
   }
-  const iv = raw.slice(0, 12);
-  const tag = raw.slice(12, 12 + 16);
-  const ciphertext = raw.slice(12 + 16);
-  const decipher = forge.cipher.createDecipher('AES-GCM', getKey(slotName));
-  decipher.start({ iv, tagLength: 128, tag: new forge.util.ByteStringBuffer(tag) });
-  decipher.update(forge.util.createBuffer(ciphertext));
-  if (!decipher.finish()) {
-    throw new Error('Decryption failed');
+  const nonce = raw.slice(0, nonceLength);
+  const decipher = getCipher(slotName, v0 ? '0' : '1', nonce);
+  const ciphertextAndTag = raw.slice(nonceLength);
+  if (v0) {
+    swapCiphertextAndTagInPlace(ciphertextAndTag);
   }
-  return forge.util.decodeUtf8(decipher.output.getBytes());
+  const encodedPlaintext = decipher.decrypt(ciphertextAndTag);
+  return UTF8_DECODER.decode(encodedPlaintext);
+}
+
+// replicate the old "encoding" of the slot name from v0, where the slot name was being passed as-is to node-forge's
+// routines that expected each UTF-16 code unit in the string to be a byte value <256.
+const V0_SALT = UTF8_ENCODER.encode(
+  'this encryption does not need to be super bulletproof, but it really ought not to be trivially breakable',
+);
+function encodeSlotNameForV0(str: string): Uint8Array {
+  const bytes = new Uint8Array(str.length + V0_SALT.length);
+  for (let i = 0; i < str.length; i++) {
+    bytes[i] = str.charCodeAt(i) & 0xff;
+  }
+  bytes.set(V0_SALT, str.length);
+  return bytes;
+}
+
+// @noble/ciphers puts the tag at the end, which is (of course) where it expects it to be on decrypt.
+// we happened to put it at the beginning in format v0, so for the sake of compat, we may need to handle either.
+const SCRATCH_FOR_TAG = new Uint8Array(16); // again, not super bulletproof. it's fine to leave stale data in memory!
+function swapCiphertextAndTagInPlace(ciphertextAndTag: Uint8Array) {
+  SCRATCH_FOR_TAG.set(ciphertextAndTag.slice(0, 16));
+  ciphertextAndTag.set(ciphertextAndTag.slice(16), 0);
+  ciphertextAndTag.set(SCRATCH_FOR_TAG, ciphertextAndTag.length - 16);
 }
