@@ -1,9 +1,14 @@
 import type BitArray from '@bitarray/typedarray';
+import type { List } from 'immutable';
 import type { Weighted } from './weighted-sampler';
 
-export function arraysEqual<T extends readonly unknown[]>(a: T, b: T) {
+export function arraysEqual<T extends readonly unknown[]>(a: T | null | undefined, b: T | null | undefined) {
   if (a === b) {
     return true;
+  }
+
+  if (!a || !b) {
+    return false;
   }
 
   if (a.length !== b.length) {
@@ -17,9 +22,33 @@ export function arraysEqual<T extends readonly unknown[]>(a: T, b: T) {
   return true;
 }
 
-export function weightedArraysEqual<T>(a: readonly Weighted<T>[], b: readonly Weighted<T>[]) {
+export function listsEqual<T>(a: List<T> | null | undefined, b: List<T> | null | undefined) {
   if (a === b) {
     return true;
+  }
+
+  if (!a || !b) {
+    return false;
+  }
+
+  if (a.size !== b.size) {
+    return false;
+  }
+  for (let i = 0; i < a.size; i++) {
+    if (a.get(i) !== b.get(i)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+export function weightedArraysEqual<T>(a: readonly Weighted<T>[] | null, b: readonly Weighted<T>[] | null) {
+  if (a === b) {
+    return true;
+  }
+
+  if (!a || !b) {
+    return false;
   }
 
   if (a.length !== b.length) {

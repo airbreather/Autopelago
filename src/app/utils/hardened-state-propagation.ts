@@ -1,11 +1,11 @@
 import { type ColorInput, TinyColor } from '@ctrl/tinycolor';
 
-export function trySetArrayProp<TKey extends string | number | symbol>(source: Partial<Record<TKey, unknown>>, key: TKey, target: Partial<Record<TKey, unknown[]>>, isValid?: (x: unknown, i: number, a: unknown[]) => boolean) {
-  if (key in source && Array.isArray(source[key])) {
+export function trySetArrayProp<TKey extends string | number | symbol>(source: Partial<Record<TKey, unknown>>, key: TKey, target: Partial<Record<TKey, unknown[]>>, eachElementIsValid?: (x: unknown, i: number, a: unknown[]) => boolean, wholeArrayIsValid?: (a: unknown[]) => boolean) {
+  if (key in source && Array.isArray(source[key]) && wholeArrayIsValid?.(source[key]) !== false) {
     const a: unknown[] = source[key];
-    if (isValid) {
+    if (eachElementIsValid) {
       for (let i = 0; i < a.length; i++) {
-        if (!isValid(a[i], i, a)) {
+        if (!eachElementIsValid(a[i], i, a)) {
           return;
         }
       }

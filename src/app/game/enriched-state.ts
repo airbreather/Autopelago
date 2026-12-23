@@ -4,7 +4,7 @@ import { List } from 'immutable';
 import Queue from 'yocto-queue';
 import type { AutopelagoUniqueItemKey } from '../data/items';
 import { BAKED_DEFINITIONS_BY_VICTORY_LANDMARK } from '../data/resolved-definitions';
-import type { AutopelagoStoredData } from '../data/slot-data';
+import type { AutopelagoStoredData, UserRequestedLocation } from '../data/slot-data';
 import { arraysEqual, bitArraysEqual } from '../utils/equal-helpers';
 import { createWeightedSampler } from '../utils/weighted-sampler';
 import type { DefiningGameState } from './defining-state';
@@ -17,7 +17,7 @@ import {
 } from './location-routing';
 import {
   type TargetLocationEvidence,
-  targetLocationEvidenceEquals,
+  targetLocationEvidenceEquals, targetLocationEvidenceFromJSONSerializable,
   targetLocationEvidenceToJSONSerializable,
 } from './target-location-evidence';
 
@@ -35,6 +35,49 @@ function regionLocksEqual(a: RegionLocks, b: RegionLocks) {
   return bitArraysEqual(a.regionIsHardLocked, b.regionIsHardLocked)
     && bitArraysEqual(a.regionIsLandmarkWithRequirementSatisfied, b.regionIsLandmarkWithRequirementSatisfied)
     && bitArraysEqual(a.regionIsLandmarkWithRequirementUnsatisfied, b.regionIsLandmarkWithRequirementUnsatisfied);
+}
+
+function userRequestedLocationArraysEqual(a: readonly UserRequestedLocation[], b: readonly UserRequestedLocation[]) {
+  if (a === b) {
+    return true;
+  }
+
+  if (a.length !== b.length) {
+    return false;
+  }
+  for (let i = 0; i < a.length; i++) {
+    if (a[i].location !== b[i].location || a[i].userSlot !== b[i].userSlot) {
+      return false;
+    }
+  }
+  return true;
+}
+
+export function storedDataEquals(a: AutopelagoStoredData, b: AutopelagoStoredData) {
+  if (a === b) {
+    return true;
+  }
+
+  return a.foodFactor === b.foodFactor
+    && a.luckFactor === b.luckFactor
+    && a.energyFactor === b.energyFactor
+    && a.styleFactor === b.styleFactor
+    && a.distractionCounter === b.distractionCounter
+    && a.startledCounter === b.startledCounter
+    && a.hasConfidence === b.hasConfidence
+    && a.mercyFactor === b.mercyFactor
+    && a.sluggishCarryover === b.sluggishCarryover
+    && a.processedReceivedItemCount === b.processedReceivedItemCount
+    && a.currentLocation === b.currentLocation
+    && targetLocationEvidenceEquals(
+      targetLocationEvidenceFromJSONSerializable(a.previousTargetLocationEvidence),
+      targetLocationEvidenceFromJSONSerializable(b.previousTargetLocationEvidence),
+    )
+    && arraysEqual(a.auraDrivenLocations, b.auraDrivenLocations)
+    && userRequestedLocationArraysEqual(a.userRequestedLocations, b.userRequestedLocations)
+    && a.hyperFocusLocation === b.hyperFocusLocation
+    && a.impendingDoom === b.impendingDoom
+    && arraysEqual(a.prngState, b.prngState);
 }
 
 export function enrich(definingState: DefiningGameState) {
@@ -241,7 +284,7 @@ export function enrich(definingState: DefiningGameState) {
     })),
     previousTargetLocationEvidence: targetLocationEvidenceToJSONSerializable(definingState.previousTargetLocationEvidence),
     impendingDoom: definingState.impendingDoom,
-  }));
+  }), { equal: storedDataEquals });
   const sampleMessage = computed(() => ({
     forChangedTarget: createWeightedSampler(definingState.messagesForChangedTarget),
     forEnterGoMode: createWeightedSampler(definingState.messagesForEnterGoMode),

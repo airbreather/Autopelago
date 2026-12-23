@@ -2,7 +2,7 @@ import BitArray from '@bitarray/typedarray';
 import Queue from 'yocto-queue';
 import type { DefiningGameState } from './defining-state';
 import { enrich } from './enriched-state';
-import { killPlayerBegin } from './rat-poison';
+import { killPlayerBeginPatch } from './rat-poison';
 
 export function receiveItems(store: ReturnType<typeof enrich>, items: Iterable<number>): DefiningGameState {
   const { allLocations } = store.defs();
@@ -15,7 +15,7 @@ export function receiveItems(store: ReturnType<typeof enrich>, items: Iterable<n
     };
   }
 
-  let result = { ...store.definingState };
+  const result = { ...store.definingState };
   result.outgoingAuraDrivenLocations = result.outgoingAuraDrivenLocations.withMutations((oa) => {
     result.auraDrivenLocations = result.auraDrivenLocations.withMutations((a) => {
       result.receivedItemNetworkIds = result.receivedItemNetworkIds.withMutations((r) => {
@@ -160,7 +160,7 @@ export function receiveItems(store: ReturnType<typeof enrich>, items: Iterable<n
                   subtractConfidence = true;
                 }
                 else {
-                  result = killPlayerBegin(enrich(result));
+                  Object.assign(result, killPlayerBeginPatch(enrich(result)));
                   if (!result.impendingDoom) {
                     result.impendingDoom = true;
                     result.outgoingAnimatableActions = result.outgoingAnimatableActions.push({

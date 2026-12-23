@@ -111,4 +111,6 @@ export interface AutopelagoStoredData extends JSONRecord {
   hyperFocusLocation?: number | null;
   // added in 1.1.0:
   impendingDoom: boolean;
+  // added in 1.2.0:
+  prngState?: [number, number, number, number];
 }
