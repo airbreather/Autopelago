@@ -99,7 +99,6 @@ export const GameStore = signalStore(
       gameState,
       enrichedGameState,
       defs: computed(() => enrichedGameState().defs()),
-      isStartled: computed(() => enrichedGameState().isStartled()),
       locationIsChecked: computed(() => enrichedGameState().locationIsChecked()),
       hasCompletedGoal: computed(() => enrichedGameState().hasCompletedGoal()),
       allLocationsAreChecked: computed(() => enrichedGameState().allLocationsAreChecked()),

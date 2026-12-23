@@ -39,7 +39,6 @@ function regionLocksEqual(a: RegionLocks, b: RegionLocks) {
 
 export function enrich(definingState: DefiningGameState) {
   const defs = computed(() => BAKED_DEFINITIONS_BY_VICTORY_LANDMARK[definingState.victoryLocationYamlKey]);
-  const isStartled = computed(() => definingState.startledCounter > 0);
   const locationIsChecked = computed<Readonly<BitArray>>(() => {
     const { allLocations } = defs();
     const locationIsChecked = new BitArray(allLocations.length);
@@ -158,13 +157,13 @@ export function enrich(definingState: DefiningGameState) {
       ratCount: ratCount(),
       victoryLocation: victoryLocation(),
       locationIsChecked: locationIsChecked(),
-      isStartled: isStartled(),
+      isStartled: definingState.startledCounter > 0,
       hyperFocusLocation: definingState.hyperFocusLocation,
       userRequestedLocations: definingState.userRequestedLocations,
       auraDrivenLocations: definingState.auraDrivenLocations,
     }), { equal: arraysEqual });
   const targetLocationEvidence = computed<TargetLocationEvidence>(() => {
-    if (isStartled()) {
+    if (definingState.startledCounter > 0) {
       return { isStartled: true } satisfies TargetLocationEvidence;
     }
 
@@ -297,7 +296,6 @@ export function enrich(definingState: DefiningGameState) {
       impendingDoom: definingState.impendingDoom,
     },
     defs,
-    isStartled,
     locationIsChecked,
     hasCompletedGoal,
     allLocationsAreChecked,
