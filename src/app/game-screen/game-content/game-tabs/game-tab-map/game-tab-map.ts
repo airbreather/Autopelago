@@ -11,8 +11,9 @@ import {
   effect,
   ElementRef,
   inject,
-  Injector, input,
-  model, output,
+  Injector,
+  input,
+  model,
   resource,
   runInInjectionContext,
   signal,
@@ -56,7 +57,7 @@ import { watchAnimations } from './watch-animations';
               #fillerSquare [tabindex]="$index + 1999" class="pointer-interactive filler-square"
               [class.hyper-focus]="hyperFocusLocation() === f.loc" [attr.data-location-id]="f.loc"
               appTooltip [tooltipContext]="tooltipContext" (tooltipOriginChange)="setTooltipOrigin(f.loc, $event, true)"
-              (click)="setOrClearHyperFocus.emit(f.loc)" (keyup.enter)="setOrClearHyperFocus.emit(f.loc)" (keyup.space)="setOrClearHyperFocus.emit(f.loc)">
+              (click)="setOrClearHyperFocus()(f.loc)" (keyup.enter)="setOrClearHyperFocus()(f.loc)" (keyup.space)="setOrClearHyperFocus()(f.loc)">
             </div>
           </div>
         }
@@ -83,7 +84,7 @@ import { watchAnimations } from './watch-animations';
                  [tabindex]="$index + 999" class="pointer-interactive"
                  [class.hyper-focus]="hyperFocusLocation() === lm.loc"
                  appTooltip [tooltipContext]="tooltipContext" (tooltipOriginChange)="setTooltipOrigin(lm.loc, $event, true)"
-                 (click)="setOrClearHyperFocus.emit(lm.loc)" (keyup.enter)="setOrClearHyperFocus.emit(lm.loc)" (keyup.space)="setOrClearHyperFocus.emit(lm.loc)">
+                 (click)="setOrClearHyperFocus()(lm.loc)" (keyup.enter)="setOrClearHyperFocus()(lm.loc)" (keyup.space)="setOrClearHyperFocus()(lm.loc)">
           </div>
           @if (lm.yamlKey !== 'moon_comma_the') {
             <div
@@ -106,7 +107,7 @@ import { watchAnimations } from './watch-animations';
               <img width="16" height="48" [alt]="lm.yamlKey" src="assets/images/locations.webp"
                    [style.--ap-sprite-index]="0" class="pointer-interactive"
                    appTooltip [tooltipContext]="tooltipContext" (tooltipOriginChange)="setTooltipOrigin(lm.loc, $event, true)"
-                   (click)="setOrClearHyperFocus.emit(lm.loc)">
+                   (click)="setOrClearHyperFocus()(lm.loc)">
               <!-- eslint-enable
                 @angular-eslint/template/interactive-supports-focus,
                 @angular-eslint/template/click-events-have-key-events,
@@ -289,12 +290,17 @@ export class GameTabMap {
   readonly game = input.required<AutopelagoClientAndData>();
   readonly gameState = input.required<ReturnType<typeof enrich>>();
   readonly playerToken = input.required<ReturnType<typeof makePlayerToken>>();
+  // BEGIN these should be outputs, but we need them to take effect synchronously for now!
+  readonly setOrClearHyperFocus = input.required<(location: number) => void>();
+  readonly clearOutgoingAnimatableActions = input.required<() => void>();
+  readonly killPlayerBegin = input.required<() => void>();
+  readonly killPlayerEnd = input.required<(cause: string | null) => void>();
+  // END these should be outputs, but we need them to take effect synchronously for now!
   readonly showingPath = model.required<boolean>();
   readonly running = model.required<boolean>();
   readonly #performanceInsensitiveAnimatableState = inject(PerformanceInsensitiveAnimatableState);
   protected toggleShowingPath() { this.showingPath.update(v => !v); }
   protected readonly hyperFocusLocation = computed(() => this.gameState().hyperFocusLocation);
-  protected readonly setOrClearHyperFocus = output<number>();
 
   readonly #allLocations = computed<AllLocationProps | null>(() => {
     const questMarkerAdjustments: Partial<Record<LandmarkYamlKey, string>> = {
@@ -439,6 +445,10 @@ export class GameTabMap {
           fillerSquares,
           enableTileAnimations: game.connectScreenState.enableTileAnimations,
           enableRatAnimations: game.connectScreenState.enableRatAnimations,
+          gameState: this.gameState,
+          clearOutgoingAnimatableActions: this.clearOutgoingAnimatableActions(),
+          killPlayerBegin: this.killPlayerBegin(),
+          killPlayerEnd: this.killPlayerEnd(),
           running: this.running.asReadonly(),
           showingPath: this.showingPath.asReadonly(),
         });

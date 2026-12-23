@@ -5,7 +5,7 @@ import {
   type PlayersManager,
   type SayPacket,
 } from '@airbreather/archipelago.js';
-import { computed, effect, type Signal } from '@angular/core';
+import { computed, effect, type Signal, untracked } from '@angular/core';
 
 import {
   patchState,
@@ -129,7 +129,9 @@ export const GameStore = signalStore(
       patchState(store, ({ hyperFocusLocation }) => ({ hyperFocusLocation: hyperFocusLocation === location ? null : location }));
     },
     clearOutgoingAnimatableActions() {
-      patchState(store, { outgoingAnimatableActions: store.outgoingAnimatableActions().clear() });
+      if (untracked(store.outgoingAnimatableActions).size > 0) {
+        patchState(store, { outgoingAnimatableActions: List() });
+      }
     },
     processMessage(msg: Message, players: PlayersManager) {
       patchState(store, processMessage(store.enrichedGameState(), msg, players));

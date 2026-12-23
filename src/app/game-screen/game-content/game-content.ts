@@ -44,7 +44,7 @@ import { StatusDisplay } from './status-display/status-display';
           <app-status-display [game]="game()" [gameState]="gameState()" />
         </as-split-area>
         <as-split-area class="right">
-          <app-game-tabs [game]="game()" [gameState]="gameState()" [(gameScreenState)]="gameScreenState" [(running)]="running" (setOrClearHyperFocus)="setOrClearHyperFocus($event)" />
+          <app-game-tabs [game]="game()" [gameState]="gameState()" [(gameScreenState)]="gameScreenState" [(running)]="running" [setOrClearHyperFocus]="setOrClearHyperFocus" [clearOutgoingAnimatableActions]="clearOutgoingAnimatableActions" [killPlayerBegin]="killPlayerBegin" [killPlayerEnd]="killPlayerEnd" />
         </as-split-area>
       </as-split>
     </div>
@@ -61,6 +61,9 @@ export class GameContent {
   readonly game = input.required<AutopelagoClientAndData>();
   protected readonly gameState = this.#gameStore.enrichedGameState;
   protected readonly setOrClearHyperFocus = this.#gameStore.setOrClearHyperFocus;
+  protected readonly clearOutgoingAnimatableActions = this.#gameStore.clearOutgoingAnimatableActions;
+  protected readonly killPlayerBegin = this.#gameStore.killPlayerBegin;
+  protected readonly killPlayerEnd = this.#gameStore.killPlayerEnd;
   protected readonly outerRef = viewChild.required<ElementRef<HTMLDivElement>>('outer');
 
   readonly gameScreenState = model.required<GameScreenState>();

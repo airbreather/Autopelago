@@ -1,5 +1,5 @@
 import { CdkScrollable } from '@angular/cdk/overlay';
-import { ChangeDetectionStrategy, Component, computed, input, linkedSignal, model, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, linkedSignal, model } from '@angular/core';
 
 import versionInfo from '../../../../version-info.json';
 import type { AutopelagoClientAndData } from '../../../data/slot-data';
@@ -25,7 +25,7 @@ import { GameTabMap } from './game-tab-map/game-tab-map';
   template: `
     <div class="outer">
       <div class="top">
-        <app-game-tab-map [game]="game()" [gameState]="gameState()" [playerToken]="playerToken()" [class.current-tab]="currentTab() === 'map'" [hidden]="currentTab() !== 'map'" [(running)]="running" [(showingPath)]="showingPath" (setOrClearHyperFocus)="setOrClearHyperFocus.emit($event)" cdk-scrollable />
+        <app-game-tab-map [game]="game()" [gameState]="gameState()" [playerToken]="playerToken()" [class.current-tab]="currentTab() === 'map'" [hidden]="currentTab() !== 'map'" [(running)]="running" [(showingPath)]="showingPath" [setOrClearHyperFocus]="setOrClearHyperFocus()" [clearOutgoingAnimatableActions]="clearOutgoingAnimatableActions()" [killPlayerBegin]="killPlayerBegin()" [killPlayerEnd]="killPlayerEnd()" cdk-scrollable />
         <app-game-tab-arcade [class.current-tab]="currentTab() === 'arcade'" [hidden]="currentTab() !== 'arcade'" cdk-scrollable />
         <app-game-tab-chat [game]="game()" [class.current-tab]="currentTab() === 'chat'" [hidden]="currentTab() !== 'chat'" cdk-scrollable />
         <app-game-tab-app-build-info [class.current-tab]="currentTab() === 'app-build-info'" [hidden]="currentTab() !== 'app-build-info'" cdk-scrollable />
@@ -112,7 +112,12 @@ export class GameTabs {
 
   readonly game = input.required<AutopelagoClientAndData>();
   readonly gameState = input.required<ReturnType<typeof enrich>>();
-  readonly setOrClearHyperFocus = output<number>();
+  // BEGIN these should be outputs, but we need them to take effect synchronously for now!
+  readonly setOrClearHyperFocus = input.required<(location: number) => void>();
+  readonly clearOutgoingAnimatableActions = input.required<() => void>();
+  readonly killPlayerBegin = input.required<() => void>();
+  readonly killPlayerEnd = input.required<(cause: string | null) => void>();
+  // END these should be outputs, but we need them to take effect synchronously for now!
   readonly playerToken = computed(() => {
     const { connectScreenState: { playerIcon, playerColor } } = this.game();
     return makePlayerToken(playerIcon, playerColor);

@@ -1,11 +1,20 @@
 import { Dialog } from '@angular/cdk/dialog';
 import type { CdkConnectedOverlay } from '@angular/cdk/overlay';
-import { DestroyRef, effect, inject, Injector, type Signal, signal, untracked } from '@angular/core';
+import {
+  computed,
+  DestroyRef,
+  effect,
+  inject,
+  Injector,
+  type Signal,
+  signal,
+  untracked,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import type BitArray from '@bitarray/typedarray';
 import scrollIntoView from 'scroll-into-view-if-needed';
 import type { AutopelagoLocation } from '../../../../data/resolved-definitions';
-import { GameStore } from '../../../../store/autopelago-store';
+import type { enrich } from '../../../../game/enriched-state';
 import { PerformanceInsensitiveAnimatableState } from '../../status-display/performance-insensitive-animatable-state';
 import { UWin } from './u-win';
 
@@ -20,23 +29,32 @@ interface WatchAnimationsParams {
   fillerSquares: readonly HTMLDivElement[];
   enableTileAnimations: boolean;
   enableRatAnimations: boolean;
+  gameState: Signal<ReturnType<typeof enrich>>;
+  clearOutgoingAnimatableActions: () => void;
+  killPlayerBegin: () => void;
+  killPlayerEnd: (cause: string | null) => void;
   running: Signal<boolean>;
   showingPath: Signal<boolean>;
 }
 
 export function watchAnimations(
-  { dashedPath, overlay, fadeToBlack, playerTokenContainer, ratPoisonContainer, landmarkContainers, questContainers, fillerSquares, enableTileAnimations, enableRatAnimations, running, showingPath }: WatchAnimationsParams,
+  { dashedPath, overlay, fadeToBlack, playerTokenContainer, ratPoisonContainer, landmarkContainers, questContainers, fillerSquares, enableTileAnimations, enableRatAnimations, gameState, clearOutgoingAnimatableActions, killPlayerBegin, killPlayerEnd, running, showingPath }: WatchAnimationsParams,
 ) {
-  const gameStore = inject(GameStore);
+  // TODO: clean up all these semi-duplicated signals.
+  const $defs = computed(() => gameState().defs());
+  const $currentLocation = computed(() => gameState().currentLocation);
+  const $checkedLocations = computed(() => gameState().checkedLocations);
+  const $regionLocks = computed(() => gameState().regionLocks());
+  const $deathDelaySeconds = computed(() => gameState().deathDelaySeconds);
   const performanceInsensitiveAnimatableState = inject(PerformanceInsensitiveAnimatableState);
   const injector = inject(Injector);
   const destroyRef = inject(DestroyRef);
   const dialog = inject(Dialog);
 
   // get the initial state
-  performanceInsensitiveAnimatableState.apparentCurrentLocation.set(gameStore.currentLocation());
+  performanceInsensitiveAnimatableState.apparentCurrentLocation.set($currentLocation());
   performanceInsensitiveAnimatableState.applySnapshot(
-    performanceInsensitiveAnimatableState.getSnapshot(gameStore.enrichedGameState()),
+    performanceInsensitiveAnimatableState.getSnapshot(gameState()),
   );
 
   // animate it all the way up at the body level so that it gets inherited by the dialog container.
@@ -162,11 +180,11 @@ export function watchAnimations(
       // set the initial snapshot once the definitions are set (and/or change, which only happens when reconnecting).
       // all other signal reads are untracked: otherwise, this would update every time the data updates, which is
       // exactly what we're trying to avoid in this file in the first place!
-      const { allLocations } = gameStore.defs();
+      const { allLocations } = $defs();
       const { currentLocation, checkedLocations, regionLocks } = untracked(() => ({
-        currentLocation: gameStore.currentLocation(),
-        checkedLocations: gameStore.checkedLocations(),
-        regionLocks: gameStore.regionLocks(),
+        currentLocation: $currentLocation(),
+        checkedLocations: $checkedLocations(),
+        regionLocks: $regionLocks(),
       }));
       const coords = allLocations[currentLocation].coords;
       playerTokenContainer.style.setProperty('--ap-left-base', `${coords[0].toString()}px`);
@@ -207,7 +225,7 @@ export function watchAnimations(
 
       const currentLocation = performanceInsensitiveAnimatableState.apparentCurrentLocation();
       const targetLocationRoute = performanceInsensitiveAnimatableState.targetLocationRoute();
-      const { allLocations } = gameStore.defs();
+      const { allLocations } = $defs();
       let foundCurrentLocation = false;
       const newData: string[] = [];
       for (let i = 0; i < targetLocationRoute.length; i++) {
@@ -235,10 +253,10 @@ export function watchAnimations(
       wasShowingPath = true;
     }, { injector });
     effect(() => {
-      const { allLocations, regionForLandmarkLocation } = gameStore.defs();
+      const { allLocations, regionForLandmarkLocation } = $defs();
       // this captures the full snapshot at this time, but applySnapshot only handles some of it.
-      const snapshot = performanceInsensitiveAnimatableState.getSnapshot(gameStore.enrichedGameState());
-      gameStore.clearOutgoingAnimatableActions();
+      const snapshot = performanceInsensitiveAnimatableState.getSnapshot(gameState());
+      clearOutgoingAnimatableActions();
       for (const anim of snapshot.outgoingAnimatableActions) {
         switch (anim.type) {
           case 'move': {
@@ -318,20 +336,20 @@ export function watchAnimations(
           }
 
           case 'death': {
-            let deathDelay = gameStore.deathDelaySeconds() * 1000;
+            let deathDelay = $deathDelaySeconds() * 1000;
             if (anim.cause !== 'just-poisoned') {
               if (immediateDeathCallback !== null) {
                 // there's already a death animation playing. finish it and let the rest play out.
                 immediateDeathCallback();
                 break;
               }
-              gameStore.killPlayerBegin();
+              killPlayerBegin();
               deathDelay = 0;
             }
 
             const prevPrevAnimation = prevAnimation;
-            const startLocation = gameStore.defs().startLocation;
-            const [x, y] = gameStore.defs().allLocations[startLocation].coords;
+            const startLocation = $defs().startLocation;
+            const [x, y] = $defs().allLocations[startLocation].coords;
             prevAnimation = (async () => {
               await prevPrevAnimation;
               if (destroyRef.destroyed) {
@@ -405,11 +423,11 @@ export function watchAnimations(
                   });
                   switch (anim.cause) {
                     case 'just-poisoned':
-                      gameStore.killPlayerEnd('{PLAYER_ALIAS} drank poison.');
+                      killPlayerEnd('{PLAYER_ALIAS} drank poison.');
                       break;
 
                     case 'death-link':
-                      gameStore.killPlayerEnd(null);
+                      killPlayerEnd(null);
                       break;
                   }
                   hideRatPoisonContainerAgain();
