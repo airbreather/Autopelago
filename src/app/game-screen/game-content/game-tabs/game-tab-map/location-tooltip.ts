@@ -1,8 +1,9 @@
 import { Hint, Player } from '@airbreather/archipelago.js';
-import { Component, computed, inject, input } from '@angular/core';
+import { Component, computed, input } from '@angular/core';
 import { LANDMARKS } from '../../../../data/locations';
 import type { AutopelagoLandmarkRegion } from '../../../../data/resolved-definitions';
-import { GameStore } from '../../../../store/autopelago-store';
+import type { AutopelagoClientAndData } from '../../../../data/slot-data';
+import type { enrich } from '../../../../game/enriched-state';
 import { RequirementDisplay } from './requirement-display';
 
 @Component({
@@ -112,11 +113,12 @@ import { RequirementDisplay } from './requirement-display';
   `,
 })
 export class LocationTooltip {
-  readonly #store = inject(GameStore);
+  readonly game = input.required<AutopelagoClientAndData>();
+  readonly gameState = input.required<ReturnType<typeof enrich>>();
   readonly locationKey = input.required<number>();
-  protected readonly isHyperFocusLocation = computed(() => this.#store.hyperFocusLocation() === this.locationKey());
-  protected readonly location = computed(() => this.#store.defs().allLocations[this.locationKey()]);
-  protected readonly hint = computed(() => this.#store.game()?.hintedLocations().get(this.locationKey()) ?? null);
+  protected readonly isHyperFocusLocation = computed(() => this.gameState().hyperFocusLocation === this.locationKey());
+  protected readonly location = computed(() => this.gameState().defs().allLocations[this.locationKey()]);
+  protected readonly hint = computed(() => this.game().hintedLocations().get(this.locationKey()) ?? null);
   protected readonly HINT_STATUS_UNSPECIFIED: Hint['status'] = 0;
   protected readonly HINT_STATUS_NO_PRIORITY: Hint['status'] = 10;
   protected readonly HINT_STATUS_AVOID: Hint['status'] = 20;
@@ -135,7 +137,7 @@ export class LocationTooltip {
   });
 
   protected readonly landmarkRegion = computed(() => {
-    const { allRegions, regionForLandmarkLocation } = this.#store.defs();
+    const { allRegions, regionForLandmarkLocation } = this.gameState().defs();
     const regionKeyIfLandmark = regionForLandmarkLocation[this.locationKey()];
     return Number.isNaN(regionKeyIfLandmark)
       ? null
@@ -145,12 +147,7 @@ export class LocationTooltip {
   protected readonly spriteIndex = computed(() => LANDMARKS[this.landmarkRegion()?.yamlKey ?? 'snakes_on_a_planet'].sprite_index);
 
   protected isSelf(player: Player) {
-    const game = this.#store.game();
-    if (game === null) {
-      return false;
-    }
-
-    const { team, slot } = game.client.players.self;
+    const { team, slot } = this.game().client.players.self;
     return player.team === team && player.slot === slot;
   }
 }

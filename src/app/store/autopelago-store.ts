@@ -128,12 +128,8 @@ export const GameStore = signalStore(
     setOrClearHyperFocus(location: number) {
       patchState(store, ({ hyperFocusLocation }) => ({ hyperFocusLocation: hyperFocusLocation === location ? null : location }));
     },
-    consumeOutgoingAnimatableActions() {
-      const outgoingAnimatableActions = store.outgoingAnimatableActions();
-      if (outgoingAnimatableActions.size > 0) {
-        patchState(store, { outgoingAnimatableActions: outgoingAnimatableActions.clear() });
-      }
-      return outgoingAnimatableActions;
+    clearOutgoingAnimatableActions() {
+      patchState(store, { outgoingAnimatableActions: store.outgoingAnimatableActions().clear() });
     },
     processMessage(msg: Message, players: PlayersManager) {
       patchState(store, processMessage(store.enrichedGameState(), msg, players));

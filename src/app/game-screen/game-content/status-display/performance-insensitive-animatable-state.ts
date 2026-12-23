@@ -1,11 +1,6 @@
 import { Injectable, signal } from '@angular/core';
 import type { AutopelagoUniqueItemKey } from '../../../data/items';
-import type { GameStore } from '../../../store/autopelago-store';
-
-interface GetSnapshotOptions {
-  gameStore: InstanceType<typeof GameStore>;
-  consumeOutgoingAnimatableActions: boolean;
-}
+import type { enrich } from '../../../game/enriched-state';
 
 @Injectable()
 export class PerformanceInsensitiveAnimatableState {
@@ -29,21 +24,19 @@ export class PerformanceInsensitiveAnimatableState {
   readonly targetLocation = signal(0);
   readonly targetLocationRoute = signal<readonly number[]>([]);
 
-  getSnapshot({ gameStore, consumeOutgoingAnimatableActions }: GetSnapshotOptions) {
+  getSnapshot(gameStore: ReturnType<typeof enrich>) {
     return {
       ratCount: gameStore.ratCount(),
-      food: gameStore.foodFactor(),
-      energy: gameStore.energyFactor(),
-      luck: gameStore.luckFactor(),
-      distraction: gameStore.distractionCounter(),
-      startled: gameStore.startledCounter(),
+      food: gameStore.foodFactor,
+      energy: gameStore.energyFactor,
+      luck: gameStore.luckFactor,
+      distraction: gameStore.distractionCounter,
+      startled: gameStore.startledCounter,
       smart: gameStore.targetLocationChosenBecauseSmart(),
       conspiratorial: gameStore.targetLocationChosenBecauseConspiratorial(),
-      stylish: gameStore.styleFactor(),
-      confidence: gameStore.hasConfidence(),
-      outgoingAnimatableActions: consumeOutgoingAnimatableActions
-        ? gameStore.consumeOutgoingAnimatableActions()
-        : gameStore.outgoingAnimatableActions(),
+      stylish: gameStore.styleFactor,
+      confidence: gameStore.hasConfidence,
+      outgoingAnimatableActions: gameStore.outgoingAnimatableActions,
       receivedUniqueItems: gameStore.receivedUniqueItems(),
       regionIsLandmarkWithRequirementSatisfied: gameStore.regionLocks().regionIsLandmarkWithRequirementSatisfied,
       allLocationsAreChecked: gameStore.allLocationsAreChecked(),

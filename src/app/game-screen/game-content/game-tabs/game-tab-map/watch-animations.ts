@@ -36,7 +36,7 @@ export function watchAnimations(
   // get the initial state
   performanceInsensitiveAnimatableState.apparentCurrentLocation.set(gameStore.currentLocation());
   performanceInsensitiveAnimatableState.applySnapshot(
-    performanceInsensitiveAnimatableState.getSnapshot({ gameStore, consumeOutgoingAnimatableActions: false }),
+    performanceInsensitiveAnimatableState.getSnapshot(gameStore.enrichedGameState()),
   );
 
   // animate it all the way up at the body level so that it gets inherited by the dialog container.
@@ -237,7 +237,8 @@ export function watchAnimations(
     effect(() => {
       const { allLocations, regionForLandmarkLocation } = gameStore.defs();
       // this captures the full snapshot at this time, but applySnapshot only handles some of it.
-      const snapshot = performanceInsensitiveAnimatableState.getSnapshot({ gameStore, consumeOutgoingAnimatableActions: true });
+      const snapshot = performanceInsensitiveAnimatableState.getSnapshot(gameStore.enrichedGameState());
+      gameStore.clearOutgoingAnimatableActions();
       for (const anim of snapshot.outgoingAnimatableActions) {
         switch (anim.type) {
           case 'move': {

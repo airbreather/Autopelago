@@ -1,5 +1,6 @@
-import { Component, computed, effect, type ElementRef, inject, viewChild } from '@angular/core';
-import { GameStore } from '../../../../store/autopelago-store';
+import { Component, computed, effect, type ElementRef, inject, input, viewChild } from '@angular/core';
+import type { enrich } from '../../../../game/enriched-state';
+import type { makePlayerToken } from '../../../../utils/make-player-token';
 import { PerformanceInsensitiveAnimatableState } from '../../status-display/performance-insensitive-animatable-state';
 
 const RAT_THOUGHTS_LACTOSE = [
@@ -109,18 +110,15 @@ const RAT_THOUGHTS_LACTOSE_INTOLERANT = [
   `,
 })
 export class PlayerTooltip {
-  readonly #store = inject(GameStore);
+  readonly gameState = input.required<ReturnType<typeof enrich>>();
+  readonly playerToken = input.required<ReturnType<typeof makePlayerToken>>();
   readonly #performanceInsensitiveAnimatableState = inject(PerformanceInsensitiveAnimatableState);
 
-  protected readonly playerToken = viewChild.required<ElementRef<HTMLCanvasElement>>('playerToken');
+  protected readonly playerTokenElementRef = viewChild.required<ElementRef<HTMLCanvasElement>>('playerToken');
   constructor() {
     effect(() => {
-      const playerToken = this.#store.playerToken();
-      if (playerToken === null) {
-        return;
-      }
-
-      const canvas = this.playerToken().nativeElement;
+      const playerToken = this.playerToken();
+      const canvas = this.playerTokenElementRef().nativeElement;
       const ctx = canvas.getContext('2d');
       if (ctx === null) {
         return;
@@ -131,17 +129,17 @@ export class PlayerTooltip {
   }
 
   protected readonly currentLocationName = computed(() => {
-    const { allLocations } = this.#store.defs();
+    const { allLocations } = this.gameState().defs();
     return allLocations[this.#performanceInsensitiveAnimatableState.apparentCurrentLocation()].name;
   });
 
   protected readonly targetLocationName = computed(() => {
-    const { allLocations } = this.#store.defs();
+    const { allLocations } = this.gameState().defs();
     return allLocations[this.#performanceInsensitiveAnimatableState.targetLocation()].name;
   });
 
   protected readonly ratThought = computed(() => {
-    const ratThoughts = this.#store.lactoseIntolerant() ? RAT_THOUGHTS_LACTOSE_INTOLERANT : RAT_THOUGHTS_LACTOSE;
+    const ratThoughts = this.gameState().lactoseIntolerant ? RAT_THOUGHTS_LACTOSE_INTOLERANT : RAT_THOUGHTS_LACTOSE;
     return ratThoughts[Math.floor(Math.random() * ratThoughts.length)];
   });
 }

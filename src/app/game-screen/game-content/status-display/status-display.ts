@@ -17,7 +17,7 @@ import { ProgressionItemStatus } from './progression-item-status/progression-ite
       <div class="top">
         <app-player-name-and-navigation [game]="game()" />
         <div class="auras">
-          <app-auras-display />
+          <app-auras-display [game]="game()" />
         </div>
       </div>
       <hr class="divider" />
