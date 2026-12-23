@@ -119,48 +119,29 @@ export const GameStore = signalStore(
       sampleMessage: computed(() => enrichedGameState().sampleMessage()),
     };
   }),
-  withMethods((store) => {
-    return {
-      killPlayerBegin() {
-        patchState(store, killPlayerBegin(store.enrichedGameState()));
-      },
-      killPlayerEnd(cause: string | null) {
-        patchState(store, killPlayerEnd(store.gameState(), cause));
-      },
-      setOrClearHyperFocus(location: number) {
-        patchState(store, ({ hyperFocusLocation }) => ({ hyperFocusLocation: hyperFocusLocation === location ? null : location }));
-      },
-      receiveItems(items: Iterable<number>) {
-        patchState(store, receiveItems(store.enrichedGameState(), items));
-      },
-      consumeOutgoingAnimatableActions() {
-        const outgoingAnimatableActions = store.outgoingAnimatableActions();
-        if (outgoingAnimatableActions.size > 0) {
-          patchState(store, { outgoingAnimatableActions: outgoingAnimatableActions.clear() });
-        }
-        return outgoingAnimatableActions;
-      },
-      processMessage(msg: Message, players: PlayersManager) {
-        patchState(store, processMessage(store.enrichedGameState(), msg, players));
-      },
-      advance() {
-        patchState(store, advance(store.enrichedGameState()));
-      },
-    };
-  }),
-  withHooks({
-    onInit(store) {
-      effect(() => {
-        const checkedLocations = store.checkedLocations();
-        const auraDrivenLocations = store.auraDrivenLocations();
-        const uncheckedAuraDrivenLocations = auraDrivenLocations.filter(l => !checkedLocations.has(l));
-        if (uncheckedAuraDrivenLocations.size !== auraDrivenLocations.size) {
-          patchState(store, { auraDrivenLocations: uncheckedAuraDrivenLocations });
-        }
-      });
-    },
-  }),
   withMethods(store => ({
+    killPlayerBegin() {
+      patchState(store, killPlayerBegin(store.enrichedGameState()));
+    },
+    killPlayerEnd(cause: string | null) {
+      patchState(store, killPlayerEnd(store.gameState(), cause));
+    },
+    setOrClearHyperFocus(location: number) {
+      patchState(store, ({ hyperFocusLocation }) => ({ hyperFocusLocation: hyperFocusLocation === location ? null : location }));
+    },
+    consumeOutgoingAnimatableActions() {
+      const outgoingAnimatableActions = store.outgoingAnimatableActions();
+      if (outgoingAnimatableActions.size > 0) {
+        patchState(store, { outgoingAnimatableActions: outgoingAnimatableActions.clear() });
+      }
+      return outgoingAnimatableActions;
+    },
+    processMessage(msg: Message, players: PlayersManager) {
+      patchState(store, processMessage(store.enrichedGameState(), msg, players));
+    },
+    advance() {
+      patchState(store, advance(store.enrichedGameState()));
+    },
     init(game: AutopelagoClientAndData) {
       const { client, pkg, slotData, storedData, locationIsProgression, locationIsTrap } = game;
       const victoryLocationYamlKey = VICTORY_LOCATION_NAME_LOOKUP[slotData.victory_location_name];
@@ -268,9 +249,9 @@ export const GameStore = signalStore(
           : null,
       });
 
-      store.receiveItems(client.items.received.map(i => i.id));
+      patchState(store, receiveItems(store.enrichedGameState(), client.items.received.map(i => i.id)));
       client.items.on('itemsReceived', (items) => {
-        store.receiveItems(items.map(i => i.id));
+        patchState(store, receiveItems(store.enrichedGameState(), items.map(i => i.id)));
       });
 
       client.room.on('locationsChecked', (locations) => {
@@ -408,6 +389,14 @@ export const GameStore = signalStore(
   }),
   withHooks({
     onInit(store) {
+      effect(() => {
+        const checkedLocations = store.checkedLocations();
+        const auraDrivenLocations = store.auraDrivenLocations();
+        const uncheckedAuraDrivenLocations = auraDrivenLocations.filter(l => !checkedLocations.has(l));
+        if (uncheckedAuraDrivenLocations.size !== auraDrivenLocations.size) {
+          patchState(store, { auraDrivenLocations: uncheckedAuraDrivenLocations });
+        }
+      });
       effect(() => {
         const game = store.game();
         if (!game) {
