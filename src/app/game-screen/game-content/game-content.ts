@@ -110,7 +110,7 @@ export class GameContent {
       initEffect.destroy();
     });
     const injector = inject(Injector);
-    const runTimerEffect = effect((onCleanup) => {
+    const runTimerEffect = effect(() => {
       const { connectScreenState: { minTimeSeconds, maxTimeSeconds } } = this.game();
       const minTimeMilliseconds = minTimeSeconds * 1000;
       const maxTimeMilliseconds = maxTimeSeconds * 1000;
@@ -119,7 +119,6 @@ export class GameContent {
         () => minTimeMilliseconds + Math.floor(Math.random() * range),
       });
       timer.registerCallback(this.#gameStore.advance);
-      onCleanup(timer.unregisterAllCallbacks);
       queueMicrotask(() => effect(() => {
         if (this.running()) {
           if (!timer.running) {
