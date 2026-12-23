@@ -7,6 +7,7 @@ import {
   effect,
   inject,
   input,
+  linkedSignal,
   resource,
   signal,
 } from '@angular/core';
@@ -21,8 +22,8 @@ import {
   queryParamsFromConnectScreenState,
 } from '../connect-screen/connect-screen-state';
 import { GameStore } from '../store/autopelago-store';
-import { GameScreenStore } from '../store/game-screen-store';
 import { GameContent } from './game-content/game-content';
+import { loadFromStorage, saveToStorage } from './game-screen-state';
 
 @Component({
   selector: 'app-game-screen',
@@ -31,14 +32,13 @@ import { GameContent } from './game-content/game-content';
     RouterLink,
   ],
   providers: [
-    GameScreenStore,
     GameStore,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div #outer class="outer">
       @if (gameOrNullIfLoading(); as loadedGame) {
-        <app-game-content [game]="loadedGame"/>
+        <app-game-content [game]="loadedGame" [(gameScreenState)]="gameScreenState"/>
       } @else {
         <div class="not-connected">
           <h1>{{ notConnectedMessage() }}</h1>
@@ -74,6 +74,16 @@ export class GameScreen {
   #activeToast: ActiveToast<unknown> | null = null;
   readonly #shouldAbortReconnection = signal(false);
   readonly connectScreenState = input.required<ConnectScreenState>();
+  readonly gameScreenState = linkedSignal(
+    loadFromStorage,
+    {
+      set: (value, rawSet) => {
+        rawSet(value);
+        saveToStorage(value);
+      },
+    },
+  );
+
   protected readonly notConnectedMessage = signal('Connecting...');
 
   protected readonly queryParamsFromConnectScreenState = computed(() =>

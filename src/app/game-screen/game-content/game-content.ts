@@ -6,13 +6,15 @@ import {
   ElementRef,
   inject,
   input,
+  linkedSignal,
+  model,
   viewChild,
 } from '@angular/core';
 
 import { SplitAreaComponent, SplitComponent } from 'angular-split';
 import type { AutopelagoClientAndData, AutopelagoStoredData } from '../../data/slot-data';
+import type { GameScreenState } from '../game-screen-state';
 import { GameStore } from '../../store/autopelago-store';
-import { GameScreenStore } from '../../store/game-screen-store';
 import { elementSizeSignal } from '../../utils/element-size';
 import { GameTabs } from './game-tabs/game-tabs';
 import { PerformanceInsensitiveAnimatableState } from './status-display/performance-insensitive-animatable-state';
@@ -38,7 +40,7 @@ import { StatusDisplay } from './status-display/status-display';
           <app-status-display [game]="game()" />
         </as-split-area>
         <as-split-area class="right">
-          <app-game-tabs [game]="game()" />
+          <app-game-tabs [game]="game()" [(gameScreenState)]="gameScreenState" />
         </as-split-area>
       </as-split>
     </div>
@@ -51,10 +53,15 @@ import { StatusDisplay } from './status-display/status-display';
   `,
 })
 export class GameContent {
-  readonly #store = inject(GameScreenStore);
   readonly #gameStore = inject(GameStore);
   readonly game = input.required<AutopelagoClientAndData>();
   protected readonly outerRef = viewChild.required<ElementRef<HTMLDivElement>>('outer');
+
+  readonly gameScreenState = model.required<GameScreenState>();
+  private readonly rawLeftSize = linkedSignal(
+    () => this.gameScreenState().leftSize,
+    { set: (leftSize) => { this.gameScreenState.update(prev => ({ ...prev, leftSize })); } },
+  );
 
   readonly #size = elementSizeSignal(this.outerRef);
   readonly #width = computed(() => this.#size().scrollWidth);
@@ -78,7 +85,7 @@ export class GameContent {
   });
 
   protected readonly leftSize = computed(() => {
-    let val = this.#store.leftSize();
+    let val = this.rawLeftSize();
     if (!val) {
       const width = this.#width();
       if (width) {
@@ -104,14 +111,14 @@ export class GameContent {
 
   protected onSplitDragEnd(leftSize: number | '*') {
     if (leftSize !== '*') {
-      this.#store.updateLeftSize(leftSize);
+      this.rawLeftSize.set(leftSize);
     }
   }
 
   protected onGutterDblClick() {
     const width = this.#width();
     if (width) {
-      this.#store.updateLeftSize(width * 0.2);
+      this.rawLeftSize.set(width * 0.2);
     }
   }
 

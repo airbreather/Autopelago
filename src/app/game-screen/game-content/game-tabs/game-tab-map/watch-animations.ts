@@ -6,7 +6,6 @@ import type BitArray from '@bitarray/typedarray';
 import scrollIntoView from 'scroll-into-view-if-needed';
 import type { AutopelagoLocation } from '../../../../data/resolved-definitions';
 import { GameStore } from '../../../../store/autopelago-store';
-import { GameScreenStore } from '../../../../store/game-screen-store';
 import { PerformanceInsensitiveAnimatableState } from '../../status-display/performance-insensitive-animatable-state';
 import { UWin } from './u-win';
 
@@ -21,13 +20,13 @@ interface WatchAnimationsParams {
   fillerSquares: readonly HTMLDivElement[];
   enableTileAnimations: boolean;
   enableRatAnimations: boolean;
+  showingPath: Signal<boolean>;
 }
 
 export function watchAnimations(
-  { dashedPath, overlay, fadeToBlack, playerTokenContainer, ratPoisonContainer, landmarkContainers, questContainers, fillerSquares, enableTileAnimations, enableRatAnimations }: WatchAnimationsParams,
+  { dashedPath, overlay, fadeToBlack, playerTokenContainer, ratPoisonContainer, landmarkContainers, questContainers, fillerSquares, enableTileAnimations, enableRatAnimations, showingPath }: WatchAnimationsParams,
 ) {
   const gameStore = inject(GameStore);
-  const gameScreenStore = inject(GameScreenStore);
   const performanceInsensitiveAnimatableState = inject(PerformanceInsensitiveAnimatableState);
   const injector = inject(Injector);
   const destroyRef = inject(DestroyRef);
@@ -196,7 +195,7 @@ export function watchAnimations(
     }, { injector });
     let wasShowingPath = false;
     effect(() => {
-      if (!gameScreenStore.showingPath()) {
+      if (!showingPath()) {
         if (wasShowingPath) {
           dashedPath.style.display = 'none';
           wasShowingPath = false;

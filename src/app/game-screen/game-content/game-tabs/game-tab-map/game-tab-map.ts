@@ -12,6 +12,7 @@ import {
   ElementRef,
   inject,
   Injector,
+  model,
   resource,
   runInInjectionContext,
   signal,
@@ -24,7 +25,6 @@ import Queue from 'yocto-queue';
 import { LANDMARKS, type LandmarkYamlKey, type Vec2 } from '../../../../data/locations';
 import { VICTORY_LOCATION_CROP_LOOKUP } from '../../../../data/resolved-definitions';
 import { GameStore } from '../../../../store/autopelago-store';
-import { GameScreenStore } from '../../../../store/game-screen-store';
 import { createEmptyTooltipContext, TooltipBehavior, type TooltipOriginProps } from '../../../../tooltip-behavior';
 import { elementSizeSignal } from '../../../../utils/element-size';
 import { PerformanceInsensitiveAnimatableState } from '../../status-display/performance-insensitive-animatable-state';
@@ -281,9 +281,9 @@ import { watchAnimations } from './watch-animations';
 export class GameTabMap {
   readonly #injector = inject(Injector);
   readonly #store = inject(GameStore);
-  readonly #gameScreenStore = inject(GameScreenStore);
+  readonly showingPath = model.required<boolean>();
   readonly #performanceInsensitiveAnimatableState = inject(PerformanceInsensitiveAnimatableState);
-  protected readonly toggleShowingPath = this.#gameScreenStore.toggleShowingPath;
+  protected toggleShowingPath() { this.showingPath.update(v => !v); }
   protected readonly hyperFocusLocation = this.#store.hyperFocusLocation;
   protected readonly setOrClearHyperFocus = this.#store.setOrClearHyperFocus;
   protected readonly running = this.#store.running;
@@ -438,6 +438,7 @@ export class GameTabMap {
           fillerSquares,
           enableTileAnimations: game.connectScreenState.enableTileAnimations,
           enableRatAnimations: game.connectScreenState.enableRatAnimations,
+          showingPath: this.showingPath.asReadonly(),
         });
       });
       initAnimationWatcherEffect.destroy();

@@ -1,10 +1,10 @@
 import { CdkScrollable } from '@angular/cdk/overlay';
-import { ChangeDetectionStrategy, Component, inject, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, linkedSignal, model } from '@angular/core';
 
 import versionInfo from '../../../../version-info.json';
 import type { AutopelagoClientAndData } from '../../../data/slot-data';
 
-import { GameScreenStore, type GameTab } from '../../../store/game-screen-store';
+import type { GameScreenState, GameTab } from '../../game-screen-state';
 import { GameTabAppBuildInfo } from './game-tab-app-build-info/game-tab-app-build-info';
 import { GameTabArcade } from './game-tab-arcade/game-tab-arcade';
 import { GameTabChat } from './game-tab-chat/game-tab-chat';
@@ -23,7 +23,7 @@ import { GameTabMap } from './game-tab-map/game-tab-map';
   template: `
     <div class="outer">
       <div class="top">
-        <app-game-tab-map [class.current-tab]="currentTab() === 'map'" [hidden]="currentTab() !== 'map'" cdk-scrollable />
+        <app-game-tab-map [class.current-tab]="currentTab() === 'map'" [hidden]="currentTab() !== 'map'" [(showingPath)]="showingPath" cdk-scrollable />
         <app-game-tab-arcade [class.current-tab]="currentTab() === 'arcade'" [hidden]="currentTab() !== 'arcade'" cdk-scrollable />
         <app-game-tab-chat [class.current-tab]="currentTab() === 'chat'" [hidden]="currentTab() !== 'chat'" cdk-scrollable />
         <app-game-tab-app-build-info [class.current-tab]="currentTab() === 'app-build-info'" [hidden]="currentTab() !== 'app-build-info'" cdk-scrollable />
@@ -105,14 +105,19 @@ import { GameTabMap } from './game-tab-map/game-tab-map';
     }`,
 })
 export class GameTabs {
-  readonly #store = inject(GameScreenStore);
+  readonly gameScreenState = model.required<GameScreenState>();
 
   readonly game = input.required<AutopelagoClientAndData>();
 
-  protected readonly currentTab = this.#store.currentTab;
+  protected readonly currentTab = computed(() => this.gameScreenState().currentTab);
+  protected readonly showingPath = linkedSignal(
+    () => this.gameScreenState().showingPath,
+    { set: (showingPath) => { this.gameScreenState.update(prev => ({ ...prev, showingPath })); } },
+  );
+
   protected readonly version = versionInfo.version;
 
-  protected clickTab(tab: GameTab) {
-    this.#store.updateCurrentTab(tab);
+  protected clickTab(currentTab: GameTab) {
+    this.gameScreenState.update(prev => ({ ...prev, currentTab }));
   }
 }
