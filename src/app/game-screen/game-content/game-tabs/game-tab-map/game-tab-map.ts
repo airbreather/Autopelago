@@ -282,11 +282,11 @@ export class GameTabMap {
   readonly #injector = inject(Injector);
   readonly #store = inject(GameStore);
   readonly showingPath = model.required<boolean>();
+  readonly running = model.required<boolean>();
   readonly #performanceInsensitiveAnimatableState = inject(PerformanceInsensitiveAnimatableState);
   protected toggleShowingPath() { this.showingPath.update(v => !v); }
   protected readonly hyperFocusLocation = this.#store.hyperFocusLocation;
   protected readonly setOrClearHyperFocus = this.#store.setOrClearHyperFocus;
-  protected readonly running = this.#store.running;
 
   readonly #allLocations = computed<AllLocationProps | null>(() => {
     if (this.#store.game() === null) {
@@ -438,6 +438,7 @@ export class GameTabMap {
           fillerSquares,
           enableTileAnimations: game.connectScreenState.enableTileAnimations,
           enableRatAnimations: game.connectScreenState.enableRatAnimations,
+          running: this.running.asReadonly(),
           showingPath: this.showingPath.asReadonly(),
         });
       });
@@ -453,7 +454,7 @@ export class GameTabMap {
   }
 
   protected togglePause() {
-    this.#store.togglePause();
+    this.running.update(x => !x);
   }
 
   protected setTooltipOrigin(location: number | null, props: TooltipOriginProps | null, fromDirective: boolean) {

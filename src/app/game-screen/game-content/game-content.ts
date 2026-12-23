@@ -5,14 +5,17 @@ import {
   effect,
   ElementRef,
   inject,
+  Injector,
   input,
   linkedSignal,
   model,
+  signal,
   viewChild,
 } from '@angular/core';
 
 import { SplitAreaComponent, SplitComponent } from 'angular-split';
 import type { AutopelagoClientAndData, AutopelagoStoredData } from '../../data/slot-data';
+import { createPausableTimer } from '../../utils/pausable-timer';
 import type { GameScreenState } from '../game-screen-state';
 import { GameStore } from '../../store/autopelago-store';
 import { elementSizeSignal } from '../../utils/element-size';
@@ -29,6 +32,7 @@ import { StatusDisplay } from './status-display/status-display';
     StatusDisplay,
   ],
   providers: [
+    GameStore,
     PerformanceInsensitiveAnimatableState,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -40,7 +44,7 @@ import { StatusDisplay } from './status-display/status-display';
           <app-status-display [game]="game()" />
         </as-split-area>
         <as-split-area class="right">
-          <app-game-tabs [game]="game()" [(gameScreenState)]="gameScreenState" />
+          <app-game-tabs [game]="game()" [(gameScreenState)]="gameScreenState" [(running)]="running" />
         </as-split-area>
       </as-split>
     </div>
@@ -99,10 +103,36 @@ export class GameContent {
     return Math.min(Math.max(val, this.minSize()), this.maxSize());
   });
 
+  protected readonly running = signal(true);
   constructor() {
     const initEffect = effect(() => {
       this.#gameStore.init(this.game());
       initEffect.destroy();
+    });
+    const injector = inject(Injector);
+    const runTimerEffect = effect((onCleanup) => {
+      const { connectScreenState: { minTimeSeconds, maxTimeSeconds } } = this.game();
+      const minTimeMilliseconds = minTimeSeconds * 1000;
+      const maxTimeMilliseconds = maxTimeSeconds * 1000;
+      const range = maxTimeMilliseconds - minTimeMilliseconds;
+      const timer = createPausableTimer({ getNextDuration:
+        () => minTimeMilliseconds + Math.floor(Math.random() * range),
+      });
+      timer.registerCallback(this.#gameStore.advance);
+      onCleanup(timer.unregisterAllCallbacks);
+      queueMicrotask(() => effect(() => {
+        if (this.running()) {
+          if (!timer.running) {
+            timer.resume();
+          }
+        }
+        else {
+          if (timer.running) {
+            timer.pause();
+          }
+        }
+      }, { injector }));
+      runTimerEffect.destroy();
     });
     effect(() => {
       this.#sendUpdates();

@@ -16,13 +16,11 @@ import { makePlayerToken } from '../utils/make-player-token';
 import { shuffle } from '../utils/shuffle';
 import { strictObjectEntries } from '../utils/types';
 import { toWeighted } from '../utils/weighted-sampler';
-import { withCleverTimer } from './with-clever-timer';
 import { withGameState } from './with-game-state';
 
 const messagesSlice = Symbol();
 const ONLINE_AND_NOT_GOALED_STATUSES = new Set<ClientStatus>([clientStatuses.connected, clientStatuses.ready, clientStatuses.playing]);
 export const GameStore = signalStore(
-  withCleverTimer(),
   withGameState(),
   withState({
     game: null as AutopelagoClientAndData | null,
@@ -30,7 +28,7 @@ export const GameStore = signalStore(
   }),
   withMethods(store => ({
     init(game: AutopelagoClientAndData) {
-      const { connectScreenState, client, pkg, slotData, storedData, locationIsProgression, locationIsTrap } = game;
+      const { client, pkg, slotData, storedData, locationIsProgression, locationIsTrap } = game;
       const victoryLocationYamlKey = VICTORY_LOCATION_NAME_LOOKUP[slotData.victory_location_name];
 
       const locationNameLookup = BAKED_DEFINITIONS_BY_VICTORY_LANDMARK[victoryLocationYamlKey].locationNameLookup;
@@ -165,15 +163,6 @@ export const GameStore = signalStore(
           };
         });
       });
-
-      store.registerCallback(store.advance);
-      store._initTimer({
-        minDurationMilliseconds: connectScreenState.minTimeSeconds * 1000,
-        maxDurationMilliseconds: connectScreenState.maxTimeSeconds * 1000,
-      });
-    },
-    deinit() {
-      store._deinitTimer();
     },
   })),
   withComputed((store) => {

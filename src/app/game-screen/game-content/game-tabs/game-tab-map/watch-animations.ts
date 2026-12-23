@@ -20,11 +20,12 @@ interface WatchAnimationsParams {
   fillerSquares: readonly HTMLDivElement[];
   enableTileAnimations: boolean;
   enableRatAnimations: boolean;
+  running: Signal<boolean>;
   showingPath: Signal<boolean>;
 }
 
 export function watchAnimations(
-  { dashedPath, overlay, fadeToBlack, playerTokenContainer, ratPoisonContainer, landmarkContainers, questContainers, fillerSquares, enableTileAnimations, enableRatAnimations, showingPath }: WatchAnimationsParams,
+  { dashedPath, overlay, fadeToBlack, playerTokenContainer, ratPoisonContainer, landmarkContainers, questContainers, fillerSquares, enableTileAnimations, enableRatAnimations, running, showingPath }: WatchAnimationsParams,
 ) {
   const gameStore = inject(GameStore);
   const performanceInsensitiveAnimatableState = inject(PerformanceInsensitiveAnimatableState);
@@ -136,7 +137,7 @@ export function watchAnimations(
       setCurrentTransientAnimations = (animations: Animation[]) => {
         writableCurrentTransientAnimations.set(animations);
         // get ahead of the microtask and pause this right away if needed
-        if (!gameStore.running()) {
+        if (!running()) {
           for (const anim of animations) {
             anim.pause();
           }
@@ -173,7 +174,7 @@ export function watchAnimations(
       checkLocations(checkedLocations, regionLocks.regionIsLandmarkWithRequirementSatisfied);
     }, { injector });
     effect(() => {
-      if (gameStore.running()) {
+      if (running()) {
         if (playerMayWiggleWhenUnpaused()) {
           playerWiggle?.play();
         }

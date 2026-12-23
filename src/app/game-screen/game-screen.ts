@@ -21,7 +21,6 @@ import {
   QUERY_PARAM_NAME_MAP,
   queryParamsFromConnectScreenState,
 } from '../connect-screen/connect-screen-state';
-import { GameStore } from '../store/autopelago-store';
 import { GameContent } from './game-content/game-content';
 import { loadFromStorage, saveToStorage } from './game-screen-state';
 
@@ -30,9 +29,6 @@ import { loadFromStorage, saveToStorage } from './game-screen-state';
   imports: [
     GameContent,
     RouterLink,
-  ],
-  providers: [
-    GameStore,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -68,7 +64,6 @@ import { loadFromStorage, saveToStorage } from './game-screen-state';
   `,
 })
 export class GameScreen {
-  readonly #gameStore = inject(GameStore);
   readonly #destroyRef = inject(DestroyRef);
   readonly #toast = inject(ToastrService);
   #activeToast: ActiveToast<unknown> | null = null;
@@ -205,7 +200,6 @@ export class GameScreen {
       this.notConnectedMessage.set('Disconnected! Trying to reconnect...');
       const { client } = game;
       client.socket.on('disconnected', () => {
-        this.#gameStore.deinit();
         this.game.value.set(undefined);
         this.game.reload();
       });

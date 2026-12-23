@@ -23,7 +23,7 @@ import { GameTabMap } from './game-tab-map/game-tab-map';
   template: `
     <div class="outer">
       <div class="top">
-        <app-game-tab-map [class.current-tab]="currentTab() === 'map'" [hidden]="currentTab() !== 'map'" [(showingPath)]="showingPath" cdk-scrollable />
+        <app-game-tab-map [class.current-tab]="currentTab() === 'map'" [hidden]="currentTab() !== 'map'" [(running)]="running" [(showingPath)]="showingPath" cdk-scrollable />
         <app-game-tab-arcade [class.current-tab]="currentTab() === 'arcade'" [hidden]="currentTab() !== 'arcade'" cdk-scrollable />
         <app-game-tab-chat [class.current-tab]="currentTab() === 'chat'" [hidden]="currentTab() !== 'chat'" cdk-scrollable />
         <app-game-tab-app-build-info [class.current-tab]="currentTab() === 'app-build-info'" [hidden]="currentTab() !== 'app-build-info'" cdk-scrollable />
@@ -106,6 +106,7 @@ import { GameTabMap } from './game-tab-map/game-tab-map';
 })
 export class GameTabs {
   readonly gameScreenState = model.required<GameScreenState>();
+  readonly running = model.required<boolean>();
 
   readonly game = input.required<AutopelagoClientAndData>();
 
