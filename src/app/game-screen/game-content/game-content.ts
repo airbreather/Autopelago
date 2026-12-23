@@ -41,7 +41,7 @@ import { StatusDisplay } from './status-display/status-display';
       <as-split unit="pixel" direction="horizontal" (dragEnd)="onSplitDragEnd($event.sizes[0])"
                 gutterDblClickDuration="500" (gutterDblClick)="onGutterDblClick()">
         <as-split-area class="left" [size]="leftSize()" [minSize]="minSize()" [maxSize]="maxSize()">
-          <app-status-display [game]="game()" />
+          <app-status-display [game]="game()" [gameState]="gameState()" />
         </as-split-area>
         <as-split-area class="right">
           <app-game-tabs [game]="game()" [(gameScreenState)]="gameScreenState" [(running)]="running" />
@@ -59,6 +59,7 @@ import { StatusDisplay } from './status-display/status-display';
 export class GameContent {
   readonly #gameStore = inject(GameStore);
   readonly game = input.required<AutopelagoClientAndData>();
+  readonly gameState = this.#gameStore.enrichedGameState;
   protected readonly outerRef = viewChild.required<ElementRef<HTMLDivElement>>('outer');
 
   readonly gameScreenState = model.required<GameScreenState>();

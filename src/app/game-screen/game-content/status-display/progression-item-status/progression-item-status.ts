@@ -1,11 +1,21 @@
 import { Hint, Player } from '@airbreather/archipelago.js';
 import { Dialog } from '@angular/cdk/dialog';
 import { CdkConnectedOverlay, createFlexibleConnectedPositionStrategy } from '@angular/cdk/overlay';
-import { ChangeDetectionStrategy, Component, computed, inject, Injector, signal, type Signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  Injector,
+  input,
+  signal,
+  type Signal,
+} from '@angular/core';
 import { List } from 'immutable';
 import { type AutopelagoUniqueItemKey, PROGRESSION_ITEMS_BY_VICTORY_LOCATION } from '../../../../data/items';
 import { BAKED_DEFINITIONS_FULL } from '../../../../data/resolved-definitions';
-import { GameStore } from '../../../../store/autopelago-store';
+import type { AutopelagoClientAndData } from '../../../../data/slot-data';
+import type { enrich } from '../../../../game/enriched-state';
 import { createEmptyTooltipContext, TooltipBehavior, type TooltipOriginProps } from '../../../../tooltip-behavior';
 import { PerformanceInsensitiveAnimatableState } from '../performance-insensitive-animatable-state';
 
@@ -175,8 +185,9 @@ import { RequestHint } from './request-hint';
 export class ProgressionItemStatus {
   readonly #injector = inject(Injector);
   readonly #dialog = inject(Dialog);
-  readonly #gameStore = inject(GameStore);
   readonly #performanceInsensitiveAnimatableState = inject(PerformanceInsensitiveAnimatableState);
+  readonly game = input.required<AutopelagoClientAndData>();
+  readonly gameState = input.required<ReturnType<typeof enrich>>();
   protected readonly ratCount = this.#performanceInsensitiveAnimatableState.ratCount.asReadonly();
   protected readonly items: Signal<readonly ItemModel[]>;
   readonly #tooltipOrigin = signal<CurrentTooltipOriginProps | null>(null);
@@ -185,16 +196,12 @@ export class ProgressionItemStatus {
   // without having to sit through the whole delay.
   protected readonly tooltipContext = createEmptyTooltipContext();
   readonly #hintsForMe = computed<List<Hint>>(() => {
-    const game = this.#gameStore.game();
-    if (!game) {
-      return List();
-    }
-    return game.hints().filter(h => this.isSelf(h.item.receiver));
+    return this.game().hints().filter(h => this.isSelf(h.item.receiver));
   });
 
   readonly #hintedItems = computed<ReadonlyMap<AutopelagoUniqueItemKey, Hint>>(() => {
     const result = new Map<AutopelagoUniqueItemKey, Hint>();
-    const lookup = this.#gameStore.uniqueItemsByNetworkId();
+    const lookup = this.gameState().uniqueItemsByNetworkId;
     for (const hint of this.#hintsForMe()) {
       const item = lookup.get(hint.item.id);
       if (item) {
@@ -205,7 +212,7 @@ export class ProgressionItemStatus {
   });
 
   protected readonly ratHints = computed<List<Hint>>(() => {
-    const ratCountLookup = this.#gameStore.ratCountByItemNetworkId();
+    const ratCountLookup = this.gameState().ratCountByItemNetworkId;
     return this.#hintsForMe().filter(hint => ratCountLookup.has(hint.item.id));
   });
 
@@ -224,7 +231,7 @@ export class ProgressionItemStatus {
 
   constructor() {
     this.items = computed(() => {
-      const victoryLocationYamlKey = this.#gameStore.victoryLocationYamlKey();
+      const victoryLocationYamlKey = this.gameState().victoryLocationYamlKey;
       return [{
         index: 0,
         id: 'rats',
@@ -264,11 +271,6 @@ export class ProgressionItemStatus {
   }
 
   protected onClickItem(item: ItemModel, clicked: HTMLElement) {
-    const game = this.#gameStore.game();
-    if (!game) {
-      return;
-    }
-
     const dialogConfig = {
       data: { itemName: item.name },
       positionStrategy: createFlexibleConnectedPositionStrategy(this.#injector, clicked)
@@ -282,19 +284,14 @@ export class ProgressionItemStatus {
     this.#dialog.open<boolean>(RequestHint, dialogConfig).closed
       .subscribe((confirm) => {
         if (confirm) {
-          void game.client.messages.say(`!hint ${item.name}`);
+          void this.game().client.messages.say(`!hint ${item.name}`);
           clicked.blur();
         }
       });
   }
 
   protected isSelf(player: Player) {
-    const game = this.#gameStore.game();
-    if (game === null) {
-      return false;
-    }
-
-    const { slot, team } = game.client.players.self;
+    const { slot, team } = this.game().client.players.self;
     return player.slot === slot && player.team === team;
   }
 
