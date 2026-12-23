@@ -1,5 +1,5 @@
-import { ChangeDetectionStrategy, Component, computed, ElementRef, inject, viewChild } from '@angular/core';
-import { GameStore } from '../../../../store/autopelago-store';
+import { ChangeDetectionStrategy, Component, computed, ElementRef, inject, input, viewChild } from '@angular/core';
+import type { AutopelagoClientAndData } from '../../../../data/slot-data';
 
 import { resizeText } from '../../../../utils/resize-text';
 import { PerformanceInsensitiveAnimatableState } from '../performance-insensitive-animatable-state';
@@ -174,8 +174,8 @@ import { PerformanceInsensitiveAnimatableState } from '../performance-insensitiv
   `,
 })
 export class AurasDisplay {
-  readonly #gameStore = inject(GameStore);
-  readonly enableRatAnimations = computed(() => this.#gameStore.game()?.connectScreenState.enableRatAnimations === true);
+  readonly game = input.required<AutopelagoClientAndData>();
+  readonly enableRatAnimations = computed(() => this.game().connectScreenState.enableRatAnimations);
   readonly #animatableStateStore = inject(PerformanceInsensitiveAnimatableState);
 
   readonly outerElement = viewChild.required<ElementRef<HTMLElement>>('outer');

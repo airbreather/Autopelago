@@ -133,6 +133,9 @@ export async function initializeClient(initializeClientOptions: InitializeClient
       && n.userSlot >= 0 && n.userSlot < client.players.teams[client.players.self.team].length,
     );
     trySetBooleanProp(retrievedStoredData, 'impendingDoom', validatedStoredDataParts);
+    trySetArrayProp(retrievedStoredData, 'prngState', validatedStoredDataParts, undefined, n =>
+      n.length === 4 && n.some(i => i !== 0),
+    );
   }
 
   const storedData: AutopelagoStoredData = {

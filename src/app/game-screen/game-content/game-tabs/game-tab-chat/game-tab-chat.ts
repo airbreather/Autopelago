@@ -1,6 +1,6 @@
 import { Player } from '@airbreather/archipelago.js';
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
-import { GameStore } from '../../../../store/autopelago-store';
+import { ChangeDetectionStrategy, Component, computed, input, signal } from '@angular/core';
+import type { AutopelagoClientAndData } from '../../../../data/slot-data';
 
 @Component({
   selector: 'app-game-tab-chat',
@@ -108,8 +108,8 @@ import { GameStore } from '../../../../store/autopelago-store';
   `,
 })
 export class GameTabChat {
-  readonly #store = inject(GameStore);
-  protected readonly messages = computed(() => this.#store.game()?.messageLog().reverse() ?? []);
+  readonly game = input.required<AutopelagoClientAndData>();
+  protected readonly messages = computed(() => this.game().messageLog().reverse());
 
   readonly dateFormatter = new Intl.DateTimeFormat(navigator.languages, { dateStyle: 'short', timeStyle: 'medium' });
   protected readonly messageToSend = signal('');
@@ -123,14 +123,9 @@ export class GameTabChat {
       return;
     }
 
-    const game = this.#store.game();
-    if (game === null) {
-      return;
-    }
-
     this.#sendingMessage.set(true);
     try {
-      await game.client.messages.say(messageToSend);
+      await this.game().client.messages.say(messageToSend);
       if (this.messageToSend() === messageToSend) {
         this.messageToSend.set('');
       }
@@ -141,12 +136,7 @@ export class GameTabChat {
   }
 
   protected isSelf(player: Player) {
-    const game = this.#store.game();
-    if (game === null) {
-      return false;
-    }
-
-    const { team, slot } = game.client.players.self;
+    const { team, slot } = this.game().client.players.self;
     return player.team === team && player.slot === slot;
   }
 }

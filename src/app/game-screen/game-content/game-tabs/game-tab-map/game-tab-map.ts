@@ -12,6 +12,8 @@ import {
   ElementRef,
   inject,
   Injector,
+  input,
+  model,
   resource,
   runInInjectionContext,
   signal,
@@ -23,10 +25,11 @@ import BitArray from '@bitarray/typedarray';
 import Queue from 'yocto-queue';
 import { LANDMARKS, type LandmarkYamlKey, type Vec2 } from '../../../../data/locations';
 import { VICTORY_LOCATION_CROP_LOOKUP } from '../../../../data/resolved-definitions';
-import { GameStore } from '../../../../store/autopelago-store';
-import { GameScreenStore } from '../../../../store/game-screen-store';
+import type { AutopelagoClientAndData } from '../../../../data/slot-data';
+import type { enrich } from '../../../../game/enriched-state';
 import { createEmptyTooltipContext, TooltipBehavior, type TooltipOriginProps } from '../../../../tooltip-behavior';
 import { elementSizeSignal } from '../../../../utils/element-size';
+import type { makePlayerToken } from '../../../../utils/make-player-token';
 import { PerformanceInsensitiveAnimatableState } from '../../status-display/performance-insensitive-animatable-state';
 import { LocationTooltip } from './location-tooltip';
 import { PlayerTooltip } from './player-tooltip';
@@ -54,7 +57,7 @@ import { watchAnimations } from './watch-animations';
               #fillerSquare [tabindex]="$index + 1999" class="pointer-interactive filler-square"
               [class.hyper-focus]="hyperFocusLocation() === f.loc" [attr.data-location-id]="f.loc"
               appTooltip [tooltipContext]="tooltipContext" (tooltipOriginChange)="setTooltipOrigin(f.loc, $event, true)"
-              (click)="setOrClearHyperFocus(f.loc)" (keyup.enter)="setOrClearHyperFocus(f.loc)" (keyup.space)="setOrClearHyperFocus(f.loc)">
+              (click)="setOrClearHyperFocus()(f.loc)" (keyup.enter)="setOrClearHyperFocus()(f.loc)" (keyup.space)="setOrClearHyperFocus()(f.loc)">
             </div>
           </div>
         }
@@ -81,7 +84,7 @@ import { watchAnimations } from './watch-animations';
                  [tabindex]="$index + 999" class="pointer-interactive"
                  [class.hyper-focus]="hyperFocusLocation() === lm.loc"
                  appTooltip [tooltipContext]="tooltipContext" (tooltipOriginChange)="setTooltipOrigin(lm.loc, $event, true)"
-                 (click)="setOrClearHyperFocus(lm.loc)" (keyup.enter)="setOrClearHyperFocus(lm.loc)" (keyup.space)="setOrClearHyperFocus(lm.loc)">
+                 (click)="setOrClearHyperFocus()(lm.loc)" (keyup.enter)="setOrClearHyperFocus()(lm.loc)" (keyup.space)="setOrClearHyperFocus()(lm.loc)">
           </div>
           @if (lm.yamlKey !== 'moon_comma_the') {
             <div
@@ -104,7 +107,7 @@ import { watchAnimations } from './watch-animations';
               <img width="16" height="48" [alt]="lm.yamlKey" src="assets/images/locations.webp"
                    [style.--ap-sprite-index]="0" class="pointer-interactive"
                    appTooltip [tooltipContext]="tooltipContext" (tooltipOriginChange)="setTooltipOrigin(lm.loc, $event, true)"
-                   (click)="setOrClearHyperFocus(lm.loc)">
+                   (click)="setOrClearHyperFocus()(lm.loc)">
               <!-- eslint-enable
                 @angular-eslint/template/interactive-supports-focus,
                 @angular-eslint/template/click-events-have-key-events,
@@ -145,6 +148,8 @@ import { watchAnimations } from './watch-animations';
       @if (tooltipOrigin(); as origin) {
         @if (origin.location; as location) {
           <app-location-tooltip
+            [game]="game()"
+            [gameState]="gameState()"
             [locationKey]="location"
             (mouseenter)="tooltipContext.notifyMouseEnterTooltip(origin.uid)"
             (mouseleave)="tooltipContext.notifyMouseLeaveTooltip(origin.uid)"
@@ -152,6 +157,8 @@ import { watchAnimations } from './watch-animations';
         }
         @else {
           <app-player-tooltip
+            [gameState]="gameState()"
+            [playerToken]="playerToken()"
             (mouseenter)="tooltipContext.notifyMouseEnterTooltip(origin.uid)"
             (mouseleave)="tooltipContext.notifyMouseLeaveTooltip(origin.uid)"
           />
@@ -280,19 +287,22 @@ import { watchAnimations } from './watch-animations';
 })
 export class GameTabMap {
   readonly #injector = inject(Injector);
-  readonly #store = inject(GameStore);
-  readonly #gameScreenStore = inject(GameScreenStore);
+  readonly game = input.required<AutopelagoClientAndData>();
+  readonly gameState = input.required<ReturnType<typeof enrich>>();
+  readonly playerToken = input.required<ReturnType<typeof makePlayerToken>>();
+  // BEGIN these should be outputs, but we need them to take effect synchronously for now!
+  readonly setOrClearHyperFocus = input.required<(location: number) => void>();
+  readonly clearOutgoingAnimatableActions = input.required<() => void>();
+  readonly killPlayerBegin = input.required<() => void>();
+  readonly killPlayerEnd = input.required<(cause: string | null) => void>();
+  // END these should be outputs, but we need them to take effect synchronously for now!
+  readonly showingPath = model.required<boolean>();
+  readonly running = model.required<boolean>();
   readonly #performanceInsensitiveAnimatableState = inject(PerformanceInsensitiveAnimatableState);
-  protected readonly toggleShowingPath = this.#gameScreenStore.toggleShowingPath;
-  protected readonly hyperFocusLocation = this.#store.hyperFocusLocation;
-  protected readonly setOrClearHyperFocus = this.#store.setOrClearHyperFocus;
-  protected readonly running = this.#store.running;
+  protected toggleShowingPath() { this.showingPath.update(v => !v); }
+  protected readonly hyperFocusLocation = computed(() => this.gameState().hyperFocusLocation);
 
   readonly #allLocations = computed<AllLocationProps | null>(() => {
-    if (this.#store.game() === null) {
-      // not initialized yet. don't waste time rendering.
-      return null;
-    }
     const questMarkerAdjustments: Partial<Record<LandmarkYamlKey, string>> = {
       makeshift_rocket_ship: 'translateY(-100%)',
       overweight_boulder: 'rotate(-30deg)',
@@ -300,7 +310,7 @@ export class GameTabMap {
       copyright_mouse: 'rotate(-30deg)',
       homeless_mummy: 'rotate(10deg)',
     };
-    const { allLocations, allRegions, startRegion, moonCommaThe } = this.#store.defs();
+    const { allLocations, allRegions, startRegion, moonCommaThe } = this.gameState().defs();
     const fillers: LocationProps[] = [];
     const landmarks: LandmarkProps[] = [];
     const visited = new BitArray(allRegions.length);
@@ -374,18 +384,15 @@ export class GameTabMap {
   #overlayIsAttached = false;
 
   readonly playerImageSource = resource({
-    params: () => this.#store.playerToken(),
+    params: () => this.playerToken(),
     loader: async ({ params: playerToken }) => {
-      if (playerToken === null) {
-        return null;
-      }
       const blob = await playerToken.canvas.convertToBlob();
       return URL.createObjectURL(blob);
     },
   });
 
   protected readonly mapUrl = computed(() => {
-    switch (this.#store.victoryLocationYamlKey()) {
+    switch (this.gameState().victoryLocationYamlKey) {
       case 'captured_goldfish':
         return 'assets/images/map-min.svg';
       case 'secret_cache':
@@ -401,7 +408,7 @@ export class GameTabMap {
     // whenever the outer div resizes, we also need to resize the app to match.
     const outerDivSize = elementSizeSignal(this.outerDiv);
     effect(() => {
-      const victoryLocationYamlKey = this.#store.victoryLocationYamlKey();
+      const victoryLocationYamlKey = this.gameState().victoryLocationYamlKey;
       const { clientHeight } = outerDivSize();
       const scale = clientHeight / VICTORY_LOCATION_CROP_LOOKUP[victoryLocationYamlKey];
       this.outerDiv().nativeElement.style.setProperty('--ap-scale', scale.toString());
@@ -411,7 +418,7 @@ export class GameTabMap {
     });
 
     const initAnimationWatcherEffect = effect(() => {
-      const game = this.#store.game();
+      const game = this.game();
       const dashedPath = this.dashedPath().nativeElement;
       const overlay = this.overlay();
       const fadeToBlack = this.fadeToBlack().nativeElement;
@@ -421,7 +428,7 @@ export class GameTabMap {
       const questContainers = this.questContainers().map(l => l.nativeElement);
       const fillerSquares = this.fillerSquares().map(l => l.nativeElement);
 
-      if (game === null || landmarkContainers.length === 0 || questContainers.length === 0 || fillerSquares.length === 0) {
+      if (landmarkContainers.length === 0 || questContainers.length === 0 || fillerSquares.length === 0) {
         // still waiting to know how many landmarks / fillers there are.
         return;
       }
@@ -438,6 +445,12 @@ export class GameTabMap {
           fillerSquares,
           enableTileAnimations: game.connectScreenState.enableTileAnimations,
           enableRatAnimations: game.connectScreenState.enableRatAnimations,
+          gameState: this.gameState,
+          clearOutgoingAnimatableActions: this.clearOutgoingAnimatableActions(),
+          killPlayerBegin: this.killPlayerBegin(),
+          killPlayerEnd: this.killPlayerEnd(),
+          running: this.running.asReadonly(),
+          showingPath: this.showingPath.asReadonly(),
         });
       });
       initAnimationWatcherEffect.destroy();
@@ -446,13 +459,13 @@ export class GameTabMap {
     effect(() => {
       // #142: the viewbox actually needs to be based on the victory location.
       const dashedPathSvg = this.dashedPathSvg().nativeElement;
-      const victoryLocationYamlKey = this.#store.victoryLocationYamlKey();
+      const victoryLocationYamlKey = this.gameState().victoryLocationYamlKey;
       dashedPathSvg.setAttribute('viewBox', `0 0 300 ${VICTORY_LOCATION_CROP_LOOKUP[victoryLocationYamlKey].toString()}`);
     });
   }
 
   protected togglePause() {
-    this.#store.togglePause();
+    this.running.update(x => !x);
   }
 
   protected setTooltipOrigin(location: number | null, props: TooltipOriginProps | null, fromDirective: boolean) {
