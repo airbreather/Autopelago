@@ -34,7 +34,6 @@ You are an expert in TypeScript, Angular, and scalable web application developme
 - Use `computed()` for derived state.
 - Add meaningful accessibility attributes (ARIA) where the browser may otherwise make an incorrect inference.
 - Always use inline templates and styles. The original plan was to refactor large ones later, but the developers on this project have found it much easier to work with all the bits of a component in one file. When things get too big for a single file, it's been better to split out an entire child component.
-- When following all the other best-practices, you should have no issues with every component being `OnPush` as well. No cop-outs.
 
 ## State Management
 - Use `signal`s for local component state.

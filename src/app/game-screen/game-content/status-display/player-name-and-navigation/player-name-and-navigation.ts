@@ -1,6 +1,5 @@
 import type { Player } from '@airbreather/archipelago.js';
 import {
-  ChangeDetectionStrategy,
   Component,
   computed,
   effect,
@@ -24,7 +23,6 @@ import { resizeText } from '../../../../utils/resize-text';
   imports: [
     RouterLink,
   ],
-  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div #outer class="outer">
       <div #playerNameDiv class="player-name">{{ playerName() }}</div>

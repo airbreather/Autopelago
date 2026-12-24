@@ -5,7 +5,6 @@ import {
 } from '@angular/cdk/overlay';
 import { NgOptimizedImage } from '@angular/common';
 import {
-  ChangeDetectionStrategy,
   Component,
   computed,
   effect,
@@ -36,7 +35,6 @@ import { PlayerTooltip } from './player-tooltip';
 import { watchAnimations } from './watch-animations';
 
 @Component({
-  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-game-tab-map',
   imports: [
     CdkConnectedOverlay,

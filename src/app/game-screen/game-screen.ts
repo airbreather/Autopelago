@@ -1,6 +1,5 @@
 import { LoginError } from '@airbreather/archipelago.js';
 import {
-  ChangeDetectionStrategy,
   Component,
   computed,
   DestroyRef,
@@ -30,7 +29,6 @@ import { loadFromStorage, saveToStorage } from './game-screen-state';
     GameContent,
     RouterLink,
   ],
-  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div #outer class="outer">
       @if (gameOrNullIfLoading(); as loadedGame) {

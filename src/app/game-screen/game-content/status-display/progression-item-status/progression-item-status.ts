@@ -2,7 +2,6 @@ import { Hint, Player } from '@airbreather/archipelago.js';
 import { Dialog } from '@angular/cdk/dialog';
 import { CdkConnectedOverlay, createFlexibleConnectedPositionStrategy } from '@angular/cdk/overlay';
 import {
-  ChangeDetectionStrategy,
   Component,
   computed,
   inject,
@@ -23,7 +22,6 @@ import { RequestHint } from './request-hint';
 
 @Component({
   selector: 'app-progression-item-status',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     CdkConnectedOverlay,
     TooltipBehavior,

@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, input } from '@angular/core';
+import { Component, input } from '@angular/core';
 import type { AutopelagoClientAndData } from '../../../data/slot-data';
 import type { enrich } from '../../../game/enriched-state';
 
@@ -11,7 +11,6 @@ import { ProgressionItemStatus } from './progression-item-status/progression-ite
   imports: [
     AurasDisplay, PlayerNameAndNavigation, ProgressionItemStatus,
   ],
-  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="outer">
       <div class="top">

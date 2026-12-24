@@ -1,6 +1,5 @@
 import { type ClientStatus, clientStatuses, type Player, type SayPacket } from '@airbreather/archipelago.js';
 import {
-  ChangeDetectionStrategy,
   Component,
   computed,
   effect,
@@ -57,7 +56,6 @@ const ONLINE_AND_NOT_GOALED_STATUSES = new Set<ClientStatus>([clientStatuses.con
   providers: [
     PerformanceInsensitiveAnimatableState,
   ],
-  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div #outer class="outer">
       <as-split unit="pixel" direction="horizontal" (dragEnd)="onSplitDragEnd($event.sizes[0])"

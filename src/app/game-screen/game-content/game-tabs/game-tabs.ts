@@ -1,5 +1,5 @@
 import { CdkScrollable } from '@angular/cdk/overlay';
-import { ChangeDetectionStrategy, Component, computed, input, linkedSignal, model } from '@angular/core';
+import { Component, computed, input, linkedSignal, model } from '@angular/core';
 
 import versionInfo from '../../../../version-info.json';
 import type { AutopelagoClientAndData } from '../../../data/slot-data';
@@ -21,7 +21,6 @@ import { GameTabMap } from './game-tab-map/game-tab-map';
     GameTabChat,
     GameTabMap,
   ],
-  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="outer">
       <div class="top">

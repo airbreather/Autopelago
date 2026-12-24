@@ -1,6 +1,5 @@
 import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog';
 import {
-  ChangeDetectionStrategy,
   Component,
   computed,
   effect,
@@ -23,7 +22,6 @@ export interface PersonalizeData {
 
 @Component({
   selector: 'app-personalize',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     ColorPicker,
   ],

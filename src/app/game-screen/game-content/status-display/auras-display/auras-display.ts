@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, ElementRef, inject, input, viewChild } from '@angular/core';
+import { Component, computed, ElementRef, inject, input, viewChild } from '@angular/core';
 import type { AutopelagoClientAndData } from '../../../../data/slot-data';
 
 import { resizeText } from '../../../../utils/resize-text';
@@ -7,7 +7,6 @@ import { PerformanceInsensitiveAnimatableState } from '../performance-insensitiv
 @Component({
   selector: 'app-auras-display',
   imports: [],
-  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <details #outer class="outer" [class.enable-animations]="enableRatAnimations()" open>
       <summary #ratCountElement class="rat-count">{{ ratCountText() }}</summary>

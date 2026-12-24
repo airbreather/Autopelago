@@ -1,7 +1,6 @@
 import { Dialog } from '@angular/cdk/dialog';
 import { createGlobalPositionStrategy } from '@angular/cdk/overlay';
 import {
-  ChangeDetectionStrategy,
   Component,
   computed,
   effect,
@@ -30,7 +29,6 @@ import { Personalize, type PersonalizeData } from './personalize';
 
 @Component({
   selector: 'app-connect-screen',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     FormField,
   ],

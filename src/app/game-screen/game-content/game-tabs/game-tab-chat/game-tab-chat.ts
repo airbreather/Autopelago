@@ -1,11 +1,10 @@
 import { Player } from '@airbreather/archipelago.js';
-import { ChangeDetectionStrategy, Component, computed, input, signal } from '@angular/core';
+import { Component, computed, input, signal } from '@angular/core';
 import type { AutopelagoClientAndData } from '../../../../data/slot-data';
 
 @Component({
   selector: 'app-game-tab-chat',
   imports: [],
-  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="outer">
       <div class="filler"></div>

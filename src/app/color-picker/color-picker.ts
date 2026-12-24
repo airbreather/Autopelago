@@ -1,9 +1,8 @@
-import { ChangeDetectionStrategy, Component, computed, model, signal } from '@angular/core';
+import { Component, computed, model, signal } from '@angular/core';
 import { type ColorInput, type RGBA, stringInputToObject, TinyColor } from '@ctrl/tinycolor';
 
 @Component({
   selector: 'app-color-picker',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [],
   template: `
     <div class="outer">
