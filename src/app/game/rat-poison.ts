@@ -1,9 +1,12 @@
+import type { AutopelagoDefinitions } from '../data/resolved-definitions';
 import type { DefiningGameState } from './defining-state';
-import type { enrich } from './enriched-state';
 
-export function killPlayerBeginPatch(store: ReturnType<typeof enrich>): Partial<DefiningGameState> {
+interface KillPlayerBeginPatchOptions {
+  defs: Pick<AutopelagoDefinitions, 'startLocation'>;
+}
+export function killPlayerBeginPatch({ defs }: KillPlayerBeginPatchOptions): Partial<DefiningGameState> {
   return {
-    currentLocation: store.defs().startLocation,
+    currentLocation: defs.startLocation,
     foodFactor: 0,
     luckFactor: 0,
     energyFactor: 0,
@@ -16,7 +19,10 @@ export function killPlayerBeginPatch(store: ReturnType<typeof enrich>): Partial<
   };
 }
 
-export function killPlayerEndPatch(cause: string | null): Partial<DefiningGameState> {
+interface KillPlayerEndPatchOptions {
+  cause: string | null;
+}
+export function killPlayerEndPatch({ cause }: KillPlayerEndPatchOptions): Partial<DefiningGameState> {
   return {
     impendingDoom: false,
     outgoingDeathCause: cause,

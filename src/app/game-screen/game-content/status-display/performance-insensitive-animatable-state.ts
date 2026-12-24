@@ -1,6 +1,6 @@
 import { Injectable, signal } from '@angular/core';
 import type { AutopelagoUniqueItemKey } from '../../../data/items';
-import type { enrich } from '../../../game/enriched-state';
+import type { FullStateSignals } from '../../../game/full-state';
 
 @Injectable()
 export class PerformanceInsensitiveAnimatableState {
@@ -24,25 +24,25 @@ export class PerformanceInsensitiveAnimatableState {
   readonly targetLocation = signal(0);
   readonly targetLocationRoute = signal<readonly number[]>([]);
 
-  getSnapshot(gameStore: ReturnType<typeof enrich>) {
+  getSnapshot(state: FullStateSignals) {
     return {
-      ratCount: gameStore.ratCount(),
-      food: gameStore.foodFactor,
-      energy: gameStore.energyFactor,
-      luck: gameStore.luckFactor,
-      distraction: gameStore.distractionCounter,
-      startled: gameStore.startledCounter,
-      smart: gameStore.targetLocationChosenBecauseSmart(),
-      conspiratorial: gameStore.targetLocationChosenBecauseConspiratorial(),
-      stylish: gameStore.styleFactor,
-      confidence: gameStore.hasConfidence,
-      outgoingAnimatableActions: gameStore.outgoingAnimatableActions,
-      receivedUniqueItems: gameStore.receivedUniqueItems(),
-      regionIsLandmarkWithRequirementSatisfied: gameStore.regionLocks().regionIsLandmarkWithRequirementSatisfied,
-      allLocationsAreChecked: gameStore.allLocationsAreChecked(),
-      hasCompletedGoal: gameStore.hasCompletedGoal(),
-      targetLocation: gameStore.targetLocation(),
-      targetLocationRoute: gameStore.targetLocationRoute(),
+      ratCount: state.ratCount(),
+      food: state.foodFactor(),
+      energy: state.energyFactor(),
+      luck: state.luckFactor(),
+      distraction: state.distractionCounter(),
+      startled: state.startledCounter(),
+      smart: state.targetLocationChosenBecauseSmart(),
+      conspiratorial: state.targetLocationChosenBecauseConspiratorial(),
+      stylish: state.styleFactor(),
+      confidence: state.hasConfidence(),
+      outgoingAnimatableActions: state.outgoingAnimatableActions(),
+      receivedUniqueItems: state.receivedUniqueItems(),
+      regionIsLandmarkWithRequirementSatisfied: state.regionLocks().regionIsLandmarkWithRequirementSatisfied,
+      allLocationsAreChecked: state.allLocationsAreChecked(),
+      hasCompletedGoal: state.hasCompletedGoal(),
+      targetLocation: state.targetLocationResult().location,
+      targetLocationRoute: state.targetLocationResult().path,
     };
   }
 

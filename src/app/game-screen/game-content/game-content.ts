@@ -23,15 +23,21 @@ import {
   BAKED_DEFINITIONS_BY_VICTORY_LANDMARK,
   VICTORY_LOCATION_NAME_LOOKUP,
 } from '../../data/resolved-definitions';
-import { type AutopelagoClientAndData, type AutopelagoStoredData, isLegacySlotData } from '../../data/slot-data';
-import { enrich, normalize, storedDataEquals } from '../../game/enriched-state';
+import {
+  type AutopelagoClientAndData,
+  type AutopelagoStoredData,
+  isLegacySlotData,
+} from '../../data/slot-data';
+import type { DefiningGameState } from '../../game/defining-state';
+import { makeFull } from '../../game/full-state';
+import { setOrClearHyperFocusLocationPatch } from '../../game/hyper-focus-location';
 import { createInitialState } from '../../game/initial-state';
 import { processMessage } from '../../game/process-message';
 import { killPlayerBeginPatch, killPlayerEndPatch } from '../../game/rat-poison';
-import { receiveItems } from '../../game/receive-items';
+import { receiveItemsPatch } from '../../game/receive-items';
 import { targetLocationEvidenceFromJSONSerializable } from '../../game/target-location-evidence';
 import { advance } from '../../game/tick';
-import { listsEqual, weightedArraysEqual } from '../../utils/equal-helpers';
+import { weightedArraysEqual } from '../../utils/equal-helpers';
 import { createPausableTimer } from '../../utils/pausable-timer';
 import { shuffle } from '../../utils/shuffle';
 import { strictObjectEntries } from '../../utils/types';
@@ -61,10 +67,10 @@ const ONLINE_AND_NOT_GOALED_STATUSES = new Set<ClientStatus>([clientStatuses.con
       <as-split unit="pixel" direction="horizontal" (dragEnd)="onSplitDragEnd($event.sizes[0])"
                 gutterDblClickDuration="500" (gutterDblClick)="onGutterDblClick()">
         <as-split-area class="left" [size]="leftSize()" [minSize]="minSize()" [maxSize]="maxSize()">
-          <app-status-display [game]="game()" [gameState]="gameState()" />
+          <app-status-display [game]="game()" [gameState]="gameState" />
         </as-split-area>
         <as-split-area class="right">
-          <app-game-tabs [game]="game()" [gameState]="gameState()" [(gameScreenState)]="gameScreenState" [(running)]="running" [setOrClearHyperFocus]="setOrClearHyperFocus" [clearOutgoingAnimatableActions]="clearOutgoingAnimatableActions" [killPlayerBegin]="killPlayerBegin" [killPlayerEnd]="killPlayerEnd" />
+          <app-game-tabs [game]="game()" [gameState]="gameState" [(gameScreenState)]="gameScreenState" [(running)]="running" [setOrClearHyperFocus]="setOrClearHyperFocus" [clearOutgoingAnimatableActions]="clearOutgoingAnimatableActions" [killPlayerBegin]="killPlayerBegin" [killPlayerEnd]="killPlayerEnd" />
         </as-split-area>
       </as-split>
     </div>
@@ -79,8 +85,7 @@ const ONLINE_AND_NOT_GOALED_STATUSES = new Set<ClientStatus>([clientStatuses.con
 export class GameContent {
   readonly game = input.required<AutopelagoClientAndData>();
   readonly #rawGameState = signal(createInitialState());
-  protected readonly gameState = computed(() => enrich(normalize(this.#rawGameState())));
-  readonly #storedData = computed(() => this.gameState().asStoredData(), { equal: storedDataEquals });
+  readonly gameState = makeFull(this.#rawGameState);
   protected readonly outerRef = viewChild.required<ElementRef<HTMLDivElement>>('outer');
   protected readonly setOrClearHyperFocus = this.#setOrClearHyperFocus.bind(this);
   protected readonly clearOutgoingAnimatableActions = this.#clearOutgoingAnimatableActions.bind(this);
@@ -208,9 +213,20 @@ export class GameContent {
         }
       }
       const prngState = storedData.prngState ?? xoroshiro128plus(Date.now() ^ (Math.random() * 0x100000000)).getState();
-      this.#rawGameState.set(receiveItems(enrich({
-        ...storedData,
+      const initialState: DefiningGameState = {
+        foodFactor: storedData.foodFactor,
+        luckFactor: storedData.luckFactor,
+        energyFactor: storedData.energyFactor,
+        styleFactor: storedData.styleFactor,
+        distractionCounter: storedData.distractionCounter,
+        startledCounter: storedData.startledCounter,
+        hasConfidence: storedData.hasConfidence,
+        mercyFactor: storedData.mercyFactor,
+        sluggishCarryover: storedData.sluggishCarryover,
+        processedReceivedItemCount: storedData.processedReceivedItemCount,
+        currentLocation: storedData.currentLocation,
         lactoseIntolerant: slotData.lactose_intolerant,
+        defs,
         victoryLocationYamlKey,
         uniqueItemsByNetworkId,
         aurasGrantedByItemNetworkId,
@@ -241,10 +257,20 @@ export class GameContent {
           ? '{PLAYER_ALIAS} tried to cheat death.'
           : null,
         prng: xoroshiro128plusFromState(prngState),
-      }), client.items.received.map(i => i.id)));
+      };
+      this.#rawGameState.set(receiveItemsPatch({
+        ...makeFull(initialState),
+        items: client.items.received.map(i => i.id),
+      }));
 
       client.items.on('itemsReceived', (items) => {
-        this.#rawGameState.update(prev => receiveItems(enrich(prev), items.map(i => i.id)));
+        this.#rawGameState.update(prev => ({
+          ...prev,
+          ...receiveItemsPatch({
+            ...makeFull(prev),
+            items: items.map(i => i.id),
+          }),
+        }));
       });
 
       client.room.on('locationsChecked', (locations) => {
@@ -285,7 +311,7 @@ export class GameContent {
         () => minTimeMilliseconds + Math.floor(Math.random() * range),
       });
       timer.registerCallback(() => {
-        this.#rawGameState.set(advance(this.gameState()));
+        this.#rawGameState.update(advance);
       });
       queueMicrotask(() => effect(() => {
         if (this.running()) {
@@ -304,27 +330,6 @@ export class GameContent {
     effect(() => {
       this.#sendUpdates();
     });
-    const $defs = computed(() => this.gameState().defs());
-    const $victoryLocationYamlKey = computed(() => this.gameState().victoryLocationYamlKey);
-    const $currentLocation = computed(() => this.gameState().currentLocation);
-    const $outgoingCheckedLocations = computed(() => this.gameState().outgoingCheckedLocations);
-    const $outgoingMessages = computed(() => this.gameState().outgoingMessages, { equal: listsEqual });
-    const $outgoingDeathCause = computed(() => this.gameState().outgoingDeathCause);
-    const $outgoingAuraDrivenLocations = computed(() => this.gameState().outgoingAuraDrivenLocations);
-    const $sampleMessage = computed(() => this.gameState().sampleMessage());
-    const $messagesForChangedTarget = computed(() => this.gameState().messagesForChangedTarget, { equal: weightedArraysEqual });
-    const $messagesForEnterGoMode = computed(() => this.gameState().messagesForEnterGoMode, { equal: weightedArraysEqual });
-    const $messagesForEnterBK = computed(() => this.gameState().messagesForEnterBK, { equal: weightedArraysEqual });
-    const $messagesForRemindBK = computed(() => this.gameState().messagesForRemindBK, { equal: weightedArraysEqual });
-    const $messagesForExitBK = computed(() => this.gameState().messagesForExitBK, { equal: weightedArraysEqual });
-    const $messagesForCompletedGoal = computed(() => this.gameState().messagesForCompletedGoal, { equal: weightedArraysEqual });
-    const $messagesForImpendingDoom = computed(() => this.gameState().messagesForImpendingDoom, { equal: weightedArraysEqual });
-    const $hasCompletedGoal = computed(() => this.gameState().hasCompletedGoal());
-    const $canEventuallyAdvance = computed(() => this.gameState().canEventuallyAdvance());
-    const $allLocationsAreChecked = computed(() => this.gameState().allLocationsAreChecked());
-    const $sendDeathLink = computed(() => this.gameState().sendDeathLink);
-    const $impendingDoom = computed(() => this.gameState().impendingDoom);
-    const $targetLocationReason = computed(() => this.gameState().targetLocationReason());
     const bestEffortRandomPlayers = computed(() => {
       const game = this.game();
       const otherRealPlayers = game.playersWithStatus().filter(p => !p.isSelf && p.player.slot !== 0);
@@ -371,7 +376,7 @@ export class GameContent {
         : (...args: T) => _messageTemplate(f(...args));
     }
     const sampleMessageFull = computed(() => {
-      const sampleMessage = $sampleMessage();
+      const sampleMessage = this.gameState.sampleMessage();
       return {
         forChangedTarget: _wrapMessageTemplate(sampleMessage.forChangedTarget),
         forEnterGoMode: _wrapMessageTemplate(sampleMessage.forEnterGoMode),
@@ -381,13 +386,13 @@ export class GameContent {
         forCompletedGoal: _wrapMessageTemplate(sampleMessage.forCompletedGoal),
         forImpendingDoom: _wrapMessageTemplate(sampleMessage.forImpendingDoom),
         [messagesSlice]: {
-          messagesForChangedTarget: $messagesForChangedTarget(),
-          messagesForEnterGoMode: $messagesForEnterGoMode(),
-          messagesForEnterBK: $messagesForEnterBK(),
-          messagesForRemindBK: $messagesForRemindBK(),
-          messagesForExitBK: $messagesForExitBK(),
-          messagesForCompletedGoal: $messagesForCompletedGoal(),
-          messagesForImpendingDoom: $messagesForImpendingDoom(),
+          messagesForChangedTarget: this.gameState.messagesForChangedTarget(),
+          messagesForEnterGoMode: this.gameState.messagesForEnterGoMode(),
+          messagesForEnterBK: this.gameState.messagesForEnterBK(),
+          messagesForRemindBK: this.gameState.messagesForRemindBK(),
+          messagesForExitBK: this.gameState.messagesForExitBK(),
+          messagesForCompletedGoal: this.gameState.messagesForCompletedGoal(),
+          messagesForImpendingDoom: this.gameState.messagesForImpendingDoom(),
         },
       };
     }, {
@@ -417,8 +422,8 @@ export class GameContent {
     });
     effect(() => {
       const game = this.game();
-      const defs = $defs();
-      const outgoingCheckedLocations = $outgoingCheckedLocations().filter(l => l !== defs.moonCommaThe?.location);
+      const defs = this.gameState.defs();
+      const outgoingCheckedLocations = this.gameState.outgoingCheckedLocations().filter(l => l !== defs.moonCommaThe?.location);
       if (outgoingCheckedLocations.size > 0) {
         const locationNameLookup = game.pkg.locationTable;
         game.client.check(...outgoingCheckedLocations.map(l => locationNameLookup[defs.allLocations[l].name]));
@@ -433,7 +438,7 @@ export class GameContent {
         return;
       }
 
-      if (!$hasCompletedGoal()) {
+      if (!this.gameState.hasCompletedGoal()) {
         return;
       }
 
@@ -458,17 +463,21 @@ export class GameContent {
       if (newMessages.size === 0) {
         return;
       }
-      let rawGameState = this.#rawGameState();
-      for (const message of newMessages) {
-        rawGameState = processMessage(enrich(rawGameState), message, players);
+      for (const msg of newMessages) {
+        this.#rawGameState.set(processMessage({
+          state: this.gameState.state(),
+          regionLocks: this.gameState.regionLocks(),
+          locationIsChecked: this.gameState.locationIsChecked(),
+          msg,
+          players,
+        }));
       }
-      this.#rawGameState.set(rawGameState);
       $processedMessageCount.update(n => n + newMessages.size);
     });
 
     effect(() => {
       const { client } = this.game();
-      const outgoingMessages = $outgoingMessages();
+      const outgoingMessages = this.gameState.outgoingMessages();
       if (outgoingMessages.size === 0) {
         return;
       }
@@ -484,12 +493,12 @@ export class GameContent {
     });
 
     effect(() => {
-      const outgoingDeathCause = $outgoingDeathCause();
+      const outgoingDeathCause = this.gameState.outgoingDeathCause();
       if (outgoingDeathCause === null) {
         return;
       }
 
-      if ($sendDeathLink()) {
+      if (this.gameState.sendDeathLink()) {
         const { client } = this.game();
         client.deathLink.sendDeathLink(client.players.self.alias, outgoingDeathCause.replaceAll(/\{PLAYER_ALIAS}/g, client.players.self.alias));
       }
@@ -501,14 +510,14 @@ export class GameContent {
 
     effect(() => {
       const { connectScreenState: { sendChatMessages, whenTargetChanges } } = this.game();
-      const { allLocations } = $defs();
+      const { allLocations } = this.gameState.defs();
       const sampleMessage = sampleMessageFull().forChangedTarget;
       if (sampleMessage === null) {
         return;
       }
 
-      const outgoingAuraDrivenLocations = $outgoingAuraDrivenLocations();
-      if (outgoingAuraDrivenLocations.size === 0 || !$canEventuallyAdvance()) {
+      const outgoingAuraDrivenLocations = this.gameState.outgoingAuraDrivenLocations();
+      if (outgoingAuraDrivenLocations.size === 0 || !this.gameState.canEventuallyAdvance()) {
         return;
       }
 
@@ -516,7 +525,7 @@ export class GameContent {
         return;
       }
 
-      const outgoingMessages = $outgoingMessages();
+      const outgoingMessages = this.gameState.outgoingMessages();
       this.#rawGameState.update(prev => ({
         ...prev,
         outgoingAuraDrivenLocations: outgoingAuraDrivenLocations.clear(),
@@ -538,7 +547,7 @@ export class GameContent {
         return;
       }
 
-      if (!$impendingDoom()) {
+      if (!this.gameState.impendingDoom()) {
         return;
       }
 
@@ -548,7 +557,7 @@ export class GameContent {
       }));
     });
     const reportGoMode = effect(() => {
-      if ($hasCompletedGoal()) {
+      if (this.gameState.hasCompletedGoal()) {
         reportGoMode.destroy();
         return;
       }
@@ -558,7 +567,7 @@ export class GameContent {
         return;
       }
 
-      if ($targetLocationReason() !== 'go-mode') {
+      if (this.gameState.targetLocationResult().reason !== 'go-mode') {
         return;
       }
 
@@ -584,7 +593,7 @@ export class GameContent {
         return;
       }
 
-      const targetLocationReason = $targetLocationReason();
+      const targetLocationReason = this.gameState.targetLocationResult().reason;
       if (targetLocationReason === 'nowhere-useful-to-move' || (prevInterval !== null && targetLocationReason === 'startled')) {
         if (prevInterval === null) {
           if (whenBecomingBlocked) {
@@ -616,11 +625,11 @@ export class GameContent {
       }
     });
     const uwin = effect(() => {
-      if (!$allLocationsAreChecked()) {
+      if (!this.gameState.allLocationsAreChecked()) {
         return;
       }
 
-      if ($victoryLocationYamlKey() === 'snakes_on_a_planet' && $currentLocation() !== $defs().moonCommaThe?.location) {
+      if (this.gameState.victoryLocationYamlKey() === 'snakes_on_a_planet' && this.gameState.currentLocation() !== this.gameState.defs().moonCommaThe?.location) {
         return;
       }
 
@@ -633,22 +642,22 @@ export class GameContent {
     });
   }
 
-  #setOrClearHyperFocus(hyperFocusLocation: number) {
-    this.#rawGameState.update(prev => ({ ...prev, hyperFocusLocation }));
+  #setOrClearHyperFocus(location: number) {
+    this.#rawGameState.update(prev => ({ ...prev, ...setOrClearHyperFocusLocationPatch(prev, location) }));
   }
 
   #clearOutgoingAnimatableActions() {
-    if (untracked(this.#rawGameState).outgoingAnimatableActions.size > 0) {
+    if (untracked(this.gameState.outgoingAnimatableActions).size > 0) {
       this.#rawGameState.update(prev => ({ ...prev, outgoingAnimatableActions: List() }));
     }
   }
 
   #killPlayerBegin() {
-    this.#rawGameState.update(prev => ({ ...prev, ...killPlayerBeginPatch(enrich(prev)) }));
+    this.#rawGameState.update(prev => ({ ...prev, ...killPlayerBeginPatch({ defs: prev.defs }) }));
   }
 
   #killPlayerEnd(cause: string | null) {
-    this.#rawGameState.update(prev => ({ ...prev, ...killPlayerEndPatch(cause) }));
+    this.#rawGameState.update(prev => ({ ...prev, ...killPlayerEndPatch({ cause }) }));
   }
 
   protected onSplitDragEnd(leftSize: number | '*') {
@@ -668,7 +677,7 @@ export class GameContent {
 
   #sendUpdates() {
     const { client, storedDataKey } = this.game();
-    const newStoredData = this.#storedData();
+    const newStoredData = this.gameState.asStoredData();
     const prevSendUpdates = this.#prevSendUpdates;
     if (!prevSendUpdates) {
       // the first time through, the value (by definition) hasn't changed from the initial state, so

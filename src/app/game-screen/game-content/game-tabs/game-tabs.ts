@@ -3,7 +3,7 @@ import { Component, computed, input, linkedSignal, model } from '@angular/core';
 
 import versionInfo from '../../../../version-info.json';
 import type { AutopelagoClientAndData } from '../../../data/slot-data';
-import type { enrich } from '../../../game/enriched-state';
+import type { FullStateSignals } from '../../../game/full-state';
 import { makePlayerToken } from '../../../utils/make-player-token';
 
 import type { GameScreenState, GameTab } from '../../game-screen-state';
@@ -110,7 +110,7 @@ export class GameTabs {
   readonly running = model.required<boolean>();
 
   readonly game = input.required<AutopelagoClientAndData>();
-  readonly gameState = input.required<ReturnType<typeof enrich>>();
+  readonly gameState = input.required<FullStateSignals>();
   // BEGIN these should be outputs, but we need them to take effect synchronously for now!
   readonly setOrClearHyperFocus = input.required<(location: number) => void>();
   readonly clearOutgoingAnimatableActions = input.required<() => void>();

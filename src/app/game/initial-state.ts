@@ -1,11 +1,13 @@
 import BitArray from '@bitarray/typedarray';
 import { List, Set as ImmutableSet } from 'immutable';
 import { xoroshiro128plus } from 'pure-rand/generator/xoroshiro128plus';
+import { BAKED_DEFINITIONS_BY_VICTORY_LANDMARK } from '../data/resolved-definitions';
 import type { UserRequestedLocation } from '../data/slot-data';
 import type { AnimatableAction, DefiningGameState } from './defining-state';
 
 export function createInitialState(overrides?: Partial<DefiningGameState>): DefiningGameState {
   return {
+    defs: BAKED_DEFINITIONS_BY_VICTORY_LANDMARK.snakes_on_a_planet,
     lactoseIntolerant: false,
     victoryLocationYamlKey: 'snakes_on_a_planet',
     uniqueItemsByNetworkId: new Map(),

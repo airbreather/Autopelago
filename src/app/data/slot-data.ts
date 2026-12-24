@@ -4,7 +4,12 @@ import type BitArray from '@bitarray/typedarray';
 import type { List } from 'immutable';
 import type { Message, PlayerAndStatus } from '../archipelago-client';
 import type { ConnectScreenState } from '../connect-screen/connect-screen-state';
-import type { TargetLocationEvidence } from '../game/target-location-evidence';
+import {
+  type TargetLocationEvidence,
+  targetLocationEvidenceEquals,
+  targetLocationEvidenceFromJSONSerializable,
+} from '../game/target-location-evidence';
+import { arraysEqual } from '../utils/equal-helpers';
 import type { ToJSONSerializable } from '../utils/types';
 import type { AutopelagoAura, AutopelagoBuff, AutopelagoTrap, VictoryLocationName } from './resolved-definitions';
 
@@ -113,4 +118,68 @@ export interface AutopelagoStoredData extends JSONRecord {
   impendingDoom: boolean;
   // added in 1.2.0:
   prngState?: [number, number, number, number];
+}
+
+function userRequestedLocationArraysEqual(a: readonly UserRequestedLocation[], b: readonly UserRequestedLocation[]) {
+  if (a === b) {
+    return true;
+  }
+
+  if (a.length !== b.length) {
+    return false;
+  }
+  for (let i = 0; i < a.length; i++) {
+    if (a[i].location !== b[i].location || a[i].userSlot !== b[i].userSlot) {
+      return false;
+    }
+  }
+  return true;
+}
+
+export function userRequestedLocationListsEqual(a: List<UserRequestedLocation>, b: List<UserRequestedLocation>) {
+  if (a === b) {
+    return true;
+  }
+
+  if (a.size !== b.size) {
+    return false;
+  }
+  for (let i = 0; i < a.size; i++) {
+    const aVal = a.get(i);
+    const bVal = b.get(i);
+    if (!aVal || !bVal) {
+      return false;
+    }
+    if (aVal.location !== bVal.location || aVal.userSlot !== bVal.userSlot) {
+      return false;
+    }
+  }
+  return true;
+}
+
+export function storedDataEquals(a: AutopelagoStoredData, b: AutopelagoStoredData) {
+  if (a === b) {
+    return true;
+  }
+
+  return a.foodFactor === b.foodFactor
+    && a.luckFactor === b.luckFactor
+    && a.energyFactor === b.energyFactor
+    && a.styleFactor === b.styleFactor
+    && a.distractionCounter === b.distractionCounter
+    && a.startledCounter === b.startledCounter
+    && a.hasConfidence === b.hasConfidence
+    && a.mercyFactor === b.mercyFactor
+    && a.sluggishCarryover === b.sluggishCarryover
+    && a.processedReceivedItemCount === b.processedReceivedItemCount
+    && a.currentLocation === b.currentLocation
+    && targetLocationEvidenceEquals(
+      targetLocationEvidenceFromJSONSerializable(a.previousTargetLocationEvidence),
+      targetLocationEvidenceFromJSONSerializable(b.previousTargetLocationEvidence),
+    )
+    && arraysEqual(a.auraDrivenLocations, b.auraDrivenLocations)
+    && userRequestedLocationArraysEqual(a.userRequestedLocations, b.userRequestedLocations)
+    && a.hyperFocusLocation === b.hyperFocusLocation
+    && a.impendingDoom === b.impendingDoom
+    && arraysEqual(a.prngState, b.prngState);
 }

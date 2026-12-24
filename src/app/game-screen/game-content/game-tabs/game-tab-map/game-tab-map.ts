@@ -25,7 +25,7 @@ import Queue from 'yocto-queue';
 import { LANDMARKS, type LandmarkYamlKey, type Vec2 } from '../../../../data/locations';
 import { VICTORY_LOCATION_CROP_LOOKUP } from '../../../../data/resolved-definitions';
 import type { AutopelagoClientAndData } from '../../../../data/slot-data';
-import type { enrich } from '../../../../game/enriched-state';
+import type { FullStateSignals } from '../../../../game/full-state';
 import { createEmptyTooltipContext, TooltipBehavior, type TooltipOriginProps } from '../../../../tooltip-behavior';
 import { elementSizeSignal } from '../../../../utils/element-size';
 import type { makePlayerToken } from '../../../../utils/make-player-token';
@@ -286,7 +286,7 @@ import { watchAnimations } from './watch-animations';
 export class GameTabMap {
   readonly #injector = inject(Injector);
   readonly game = input.required<AutopelagoClientAndData>();
-  readonly gameState = input.required<ReturnType<typeof enrich>>();
+  readonly gameState = input.required<FullStateSignals>();
   readonly playerToken = input.required<ReturnType<typeof makePlayerToken>>();
   // BEGIN these should be outputs, but we need them to take effect synchronously for now!
   readonly setOrClearHyperFocus = input.required<(location: number) => void>();
@@ -298,7 +298,7 @@ export class GameTabMap {
   readonly running = model.required<boolean>();
   readonly #performanceInsensitiveAnimatableState = inject(PerformanceInsensitiveAnimatableState);
   protected toggleShowingPath() { this.showingPath.update(v => !v); }
-  protected readonly hyperFocusLocation = computed(() => this.gameState().hyperFocusLocation);
+  protected readonly hyperFocusLocation = computed(() => this.gameState().hyperFocusLocation());
 
   readonly #allLocations = computed<AllLocationProps | null>(() => {
     const questMarkerAdjustments: Partial<Record<LandmarkYamlKey, string>> = {
@@ -390,7 +390,7 @@ export class GameTabMap {
   });
 
   protected readonly mapUrl = computed(() => {
-    switch (this.gameState().victoryLocationYamlKey) {
+    switch (this.gameState().victoryLocationYamlKey()) {
       case 'captured_goldfish':
         return 'assets/images/map-min.svg';
       case 'secret_cache':
@@ -406,7 +406,7 @@ export class GameTabMap {
     // whenever the outer div resizes, we also need to resize the app to match.
     const outerDivSize = elementSizeSignal(this.outerDiv);
     effect(() => {
-      const victoryLocationYamlKey = this.gameState().victoryLocationYamlKey;
+      const victoryLocationYamlKey = this.gameState().victoryLocationYamlKey();
       const { clientHeight } = outerDivSize();
       const scale = clientHeight / VICTORY_LOCATION_CROP_LOOKUP[victoryLocationYamlKey];
       this.outerDiv().nativeElement.style.setProperty('--ap-scale', scale.toString());
@@ -443,7 +443,7 @@ export class GameTabMap {
           fillerSquares,
           enableTileAnimations: game.connectScreenState.enableTileAnimations,
           enableRatAnimations: game.connectScreenState.enableRatAnimations,
-          gameState: this.gameState,
+          gameState: this.gameState(),
           clearOutgoingAnimatableActions: this.clearOutgoingAnimatableActions(),
           killPlayerBegin: this.killPlayerBegin(),
           killPlayerEnd: this.killPlayerEnd(),
@@ -457,7 +457,7 @@ export class GameTabMap {
     effect(() => {
       // #142: the viewbox actually needs to be based on the victory location.
       const dashedPathSvg = this.dashedPathSvg().nativeElement;
-      const victoryLocationYamlKey = this.gameState().victoryLocationYamlKey;
+      const victoryLocationYamlKey = this.gameState().victoryLocationYamlKey();
       dashedPathSvg.setAttribute('viewBox', `0 0 300 ${VICTORY_LOCATION_CROP_LOOKUP[victoryLocationYamlKey].toString()}`);
     });
   }

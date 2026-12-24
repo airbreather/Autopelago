@@ -112,7 +112,10 @@ export function determineDesirability(options: Readonly<DetermineDesirabilityOpt
   // next precedence: aura driven
   let nextAuraDrivenDesirability = Desirability.AURA_DRIVEN + 1000;
   for (const location of auraDrivenLocations) {
-    result[location] = --nextAuraDrivenDesirability;
+    // #100: locations can become checked externally
+    if (!locationIsChecked[location]) {
+      result[location] = --nextAuraDrivenDesirability;
+    }
   }
 
   // next precedence: hyper focus

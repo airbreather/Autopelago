@@ -3,7 +3,7 @@ import type { List, Set as ImmutableSet } from 'immutable';
 import type { RandomGenerator } from 'pure-rand/types/RandomGenerator';
 
 import type { AutopelagoUniqueItemKey } from '../data/items';
-import type { AutopelagoAura, VictoryLocationYamlKey } from '../data/resolved-definitions';
+import type { AutopelagoAura, AutopelagoDefinitions, VictoryLocationYamlKey } from '../data/resolved-definitions';
 import type { UserRequestedLocation } from '../data/slot-data';
 import type { Weighted } from '../utils/weighted-sampler';
 import type { TargetLocationEvidence } from './target-location-evidence';
@@ -37,6 +37,7 @@ export type AnimatableAction =
 
 export interface DefiningGameState {
   // values that don't change throughout the entire run:
+  readonly defs: AutopelagoDefinitions;
   readonly lactoseIntolerant: boolean;
   readonly victoryLocationYamlKey: VictoryLocationYamlKey;
   readonly uniqueItemsByNetworkId: ReadonlyMap<number, AutopelagoUniqueItemKey>;

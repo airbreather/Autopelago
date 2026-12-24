@@ -3,7 +3,7 @@ import { Component, computed, input } from '@angular/core';
 import { LANDMARKS } from '../../../../data/locations';
 import type { AutopelagoLandmarkRegion } from '../../../../data/resolved-definitions';
 import type { AutopelagoClientAndData } from '../../../../data/slot-data';
-import type { enrich } from '../../../../game/enriched-state';
+import type { FullStateSignals } from '../../../../game/full-state';
 import { RequirementDisplay } from './requirement-display';
 
 @Component({
@@ -114,9 +114,9 @@ import { RequirementDisplay } from './requirement-display';
 })
 export class LocationTooltip {
   readonly game = input.required<AutopelagoClientAndData>();
-  readonly gameState = input.required<ReturnType<typeof enrich>>();
+  readonly gameState = input.required<FullStateSignals>();
   readonly locationKey = input.required<number>();
-  protected readonly isHyperFocusLocation = computed(() => this.gameState().hyperFocusLocation === this.locationKey());
+  protected readonly isHyperFocusLocation = computed(() => this.gameState().hyperFocusLocation() === this.locationKey());
   protected readonly location = computed(() => this.gameState().defs().allLocations[this.locationKey()]);
   protected readonly hint = computed(() => this.game().hintedLocations().get(this.locationKey()) ?? null);
   protected readonly HINT_STATUS_UNSPECIFIED: Hint['status'] = 0;

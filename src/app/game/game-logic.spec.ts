@@ -17,12 +17,12 @@ import {
 } from '../data/resolved-definitions';
 import { stricterObjectFromEntries, strictObjectEntries } from '../utils/types';
 import type { DefiningGameState } from './defining-state';
-import { enrich, normalize } from './enriched-state';
-import { setOrClearHyperFocusLocation } from './hyper-focus-location';
+import { type FullState, makeFull } from './full-state';
+import { setOrClearHyperFocusLocationPatch as $setOrClearHyperFocusLocation } from './hyper-focus-location';
 import { createInitialState } from './initial-state';
-import { receiveItems } from './receive-items';
-import { advance } from './tick';
-import { addUserRequestedLocation } from './user-location-requests';
+import { receiveItemsPatch as $receiveItems } from './receive-items';
+import { advance as $advance } from './tick';
+import { addUserRequestedLocation as $addUserRequestedLocation } from './user-location-requests';
 
 const pureUniformInt = purify(uniformInt);
 
@@ -44,7 +44,7 @@ describe('self', () => {
 describe('game-logic', () => {
   test('first attempts should make sense', () => {
     const { startLocation, allLocations } = BAKED_DEFINITIONS_BY_VICTORY_LANDMARK.snakes_on_a_planet;
-    let enrichedState = getEnrichedStateWith({
+    let state = getTestStateWith({
       ...initialGameStateFor('snakes_on_a_planet'),
       prng: prngs._8_13_18_9_13.prng,
     });
@@ -55,31 +55,31 @@ describe('game-logic', () => {
     uniformInt(expectedPrng, 1, 20);
     uniformInt(expectedPrng, 1, 20);
 
-    enrichedState = enrich(advance(enrichedState));
+    state = advance(state);
 
-    expect(enrichedState.checkedLocations).toStrictEqual(ImmutableSet());
-    expect(enrichedState.mercyFactor).toStrictEqual(1);
-    expect(enrichedState.prng.getState()).toStrictEqual(expectedPrng.getState());
+    expect(state.checkedLocations).toStrictEqual(ImmutableSet());
+    expect(state.mercyFactor).toStrictEqual(1);
+    expect(state.prng.getState()).toStrictEqual(expectedPrng.getState());
 
     // the next attempt should succeed despite rolling the same as the previous step because the
     // cumulative penalty has worn off and the mercy modifier adds +1.
     uniformInt(expectedPrng, 1, 20);
     uniformInt(expectedPrng, 1, 20);
 
-    enrichedState = enrich(advance(enrichedState));
+    state = advance(state);
 
     const secondLocation = allLocations[startLocation].connected.forward[0];
-    expect([...enrichedState.checkedLocations]).toStrictEqual([startLocation]);
-    expect(enrichedState.targetLocation()).toStrictEqual(secondLocation);
+    expect([...state.checkedLocations]).toStrictEqual([startLocation]);
+    expect(state.targetLocationResult.location).toStrictEqual(secondLocation);
 
     // because they succeeded on their first attempt, they have just enough actions to reach and
     // then make a feeble attempt at the next location on the route
-    expect(enrichedState.currentLocation).toStrictEqual(secondLocation);
-    expect([...enrichedState.checkedLocations]).toStrictEqual([startLocation]);
-    expect(enrichedState.prng.getState()).toStrictEqual(expectedPrng.getState());
+    expect(state.currentLocation).toStrictEqual(secondLocation);
+    expect([...state.checkedLocations]).toStrictEqual([startLocation]);
+    expect(state.prng.getState()).toStrictEqual(expectedPrng.getState());
 
     // they made a successful check this round, so mercy factor shouldn't have been incremented!
-    expect(enrichedState.mercyFactor).toStrictEqual(0);
+    expect(state.mercyFactor).toStrictEqual(0);
   });
 
   test.for([0, 1, 2, 3, 4, 5, 6])('should only try basketball with at least five rats: %d', (ratCount) => {
@@ -93,15 +93,15 @@ describe('game-logic', () => {
     const immediatelyBeforeBasketball = allLocations[basketball].connected.backward[0];
     const beforeBasketball = allRegions[allLocations[basketball].regionLocationKey[0]].connected.backward[0];
 
-    let enrichedState = getEnrichedStateWith({
+    let state = getTestStateWith({
       ...initialGameStateFor('snakes_on_a_planet'),
       checkedLocations: ImmutableSet(getLocs(allRegions[beforeBasketball])),
       receivedItemNetworkIds: List(Array<number>(ratCount).fill(pack_rat)),
       currentLocation: immediatelyBeforeBasketball,
       prng: prngs.lucky.prng,
     });
-    enrichedState = enrich(advance(enrichedState));
-    expect(enrichedState.checkedLocations.has(basketball)).toEqual(ratCount >= 5);
+    state = advance(state);
+    expect(state.checkedLocations.has(basketball)).toEqual(ratCount >= 5);
   });
   // note: very early versions of the game used to go towards whichever of the two landmarks was
   // unblocked, but that turned out to be overkill. the separate tests remained, but their asserts
@@ -120,41 +120,40 @@ describe('game-logic', () => {
     const beforePrawnStars = allRegions[allLocations[prawnStars].regionLocationKey[0]].connected.backward[0];
     const beforeAngryTurtles = allRegions[allLocations[angryTurtles].regionLocationKey[0]].connected.backward[0];
 
-    let enrichedState = getEnrichedStateWith({
+    let state = getTestStateWith({
       ...initialGameStateFor('snakes_on_a_planet'),
       checkedLocations: ImmutableSet(getLocs(allRegions[beforeBasketball])),
       receivedItemNetworkIds: List(Array<number>(5).fill(pack_rat)).push(unblockFirst === 'Angry Turtles' ? pizza_rat : premium_can_of_prawn_food),
       currentLocation: basketball,
       prng: prngs.lucky.prng,
     });
-    enrichedState = enrich(advance(enrichedState));
+    state = advance(state);
 
     // because we roll so well, we can actually use our three actions to complete two checks:
     // basketball, then move, then complete that first location that we moved to.
-    expect(allLocations[enrichedState.currentLocation].regionLocationKey).toBeOneOf([[beforePrawnStars, 0], [beforeAngryTurtles, 0]]);
-    expect(allLocations[enrichedState.targetLocation()].regionLocationKey).toBeOneOf([[beforePrawnStars, 1], [beforeAngryTurtles, 1]]);
+    expect(allLocations[state.currentLocation].regionLocationKey).toBeOneOf([[beforePrawnStars, 0], [beforeAngryTurtles, 0]]);
+    expect(allLocations[state.targetLocationResult.location].regionLocationKey).toBeOneOf([[beforePrawnStars, 1], [beforeAngryTurtles, 1]]);
   });
   test.for(['captured_goldfish', 'secret_cache', 'snakes_on_a_planet'] as const)('game should be winnable (%s)', (victoryLocationYamlKey) => {
     const { allLocations } = BAKED_DEFINITIONS_BY_VICTORY_LANDMARK[victoryLocationYamlKey];
-    let enrichedState = getEnrichedStateWith(initialGameStateFor(victoryLocationYamlKey));
+    let state = getTestStateWith(initialGameStateFor(victoryLocationYamlKey));
     let advancesSoFar = 0;
     const newReceivedItems: number[] = [];
     for (;;) {
       // always roll high. these are the slowest tests by far, and with all the other tests we have
       // for specific ranges and mercy factor, there's really no benefit to being "realistic" here.
-      enrichedState = enrich({ ...enrichedState, prng: prngs.lucky.prng });
-      enrichedState = enrich(advance(enrichedState));
+      state.prng = prngs.lucky.prng;
+      state = advance(state);
 
       // experimentally, this never exceeds 600 with these seeds.
       expect(++advancesSoFar).toBeLessThan(2000);
 
-      const outgoingCheckedLocations = enrichedState.outgoingCheckedLocations;
+      const outgoingCheckedLocations = state.outgoingCheckedLocations;
       if (outgoingCheckedLocations.size === 0) {
         continue;
       }
 
-      const currCheckedLocations = enrichedState.checkedLocations;
-      if (currCheckedLocations.size === allLocations.length) {
+      if (state.checkedLocations.size === allLocations.length) {
         break;
       }
 
@@ -166,49 +165,49 @@ describe('game-logic', () => {
       }
 
       if (newReceivedItems.length > 0) {
-        enrichedState = enrich(receiveItems(enrichedState, newReceivedItems));
+        state = receiveItems(state, newReceivedItems);
         newReceivedItems.length = 0;
       }
 
-      enrichedState = enrich({ ...enrichedState, outgoingCheckedLocations: outgoingCheckedLocations.clear() });
+      state.outgoingCheckedLocations = outgoingCheckedLocations.clear();
     }
   });
 
   test.for([1, 2, 3])('lucky aura should force success: %d instances', (effectCount) => {
-    let enrichedState = getEnrichedStateWith({
+    let state = getTestStateWith({
       ...initialGameStateFor('captured_goldfish'),
     });
-    enrichedState = enrich(receiveItems(enrichedState, Range(0, effectCount).map(() => networkIdLookup.lucky)));
+    state = receiveItems(state, Range(0, effectCount).map(() => networkIdLookup.lucky));
     for (let i = 0; i < 3; i++) {
       // lucky should force it, so all rolls should be low
-      enrichedState = enrich({ ...enrichedState, prng: prngs.unlucky.prng });
-      enrichedState = enrich(advance(enrichedState));
+      state.prng = prngs.unlucky.prng;
+      state = advance(state);
     }
 
-    expect(enrichedState.checkedLocations.size).toStrictEqual(effectCount);
+    expect(state.checkedLocations.size).toStrictEqual(effectCount);
   });
 
   test('unlucky aura should reduce modifier', () => {
     const { allRegions, startRegion } = BAKED_DEFINITIONS_BY_VICTORY_LANDMARK.captured_goldfish;
-    let enrichedState = getEnrichedStateWith({
+    let state = getTestStateWith({
       ...initialGameStateFor('captured_goldfish'),
       prng: prngs._13_18_20_12_13.prng,
     });
-    enrichedState = enrich(receiveItems(enrichedState, Range(0, 4).map(() => networkIdLookup.unlucky)));
+    state = receiveItems(state, Range(0, 4).map(() => networkIdLookup.unlucky));
 
     // normally, a 13 as your first roll should pass, but with Unlucky it's not enough. the 18
     // also fails because -5 from the aura and -5 from the second attempt. even a natural 20
     // can't save you from a -15, so this first Advance call should utterly fail.
-    enrichedState = enrich(advance(enrichedState));
-    expect(enrichedState.checkedLocations).toStrictEqual(ImmutableSet());
+    state = advance(state);
+    expect(state.checkedLocations).toStrictEqual(ImmutableSet());
 
     // remember, after the first roll fails on a turn and no subsequent rolls pass during
     // that same turn, then the next turn's rolls get +1.
-    expect(enrichedState.mercyFactor).toStrictEqual(1);
+    expect(state.mercyFactor).toStrictEqual(1);
 
     // the 12+1 burns the final Unlucky buff, so following it up with 13+1 overcomes the mere -5
     // from trying a second time on the same Advance call.
-    const state = advance(enrichedState);
+    state = advance(state);
 
     expect(state.checkedLocations).toStrictEqual(ImmutableSet([getLocs(allRegions[startRegion])[0]]));
 
@@ -224,172 +223,172 @@ describe('game-logic', () => {
     const prawnStars = locationNameLookup.get('Prawn Stars') ?? NaN;
     const pirateBakeSale = locationNameLookup.get('Pirate Bake Sale') ?? NaN;
 
-    let enrichedState = getEnrichedStateWith({
+    let state = getTestStateWith({
       ...initialGameStateFor('captured_goldfish'),
       checkedLocations: ImmutableSet([basketball, prawnStars]),
       userRequestedLocations: List([{ userSlot: 1, location: pirateBakeSale }]),
     });
-    enrichedState = enrich(receiveItems(enrichedState, [
+    state = receiveItems(state, [
       energized,
       ...Range(0, 5).map(() => pack_rat),
       premium_can_of_prawn_food,
       pie_rat,
-    ]));
+    ]);
 
     for (let i = 0; i < 5; i++) {
-      enrichedState = enrich({ ...enrichedState, prng: prngs.unlucky.prng });
-      enrichedState = enrich(advance(enrichedState));
+      state.prng = prngs.unlucky.prng;
+      state = advance(state);
     }
 
-    expect(enrichedState.currentLocation).toStrictEqual(pirateBakeSale);
+    expect(state.currentLocation).toStrictEqual(pirateBakeSale);
   });
 
   test('negative energy factor should encumber movement', () => {
     const { allRegions, startRegion } = BAKED_DEFINITIONS_BY_VICTORY_LANDMARK.captured_goldfish;
     const startRegionLocs = getLocs(allRegions[startRegion]);
-    let enrichedState = getEnrichedStateWith({
+    let state = getTestStateWith({
       ...initialGameStateFor('captured_goldfish'),
       energyFactor: -3,
       prng: prngs._20_20_1_20_20_20_20_1.prng,
     });
 
     // 3 actions are "check, move, (movement penalty)".
-    enrichedState = enrich(advance(enrichedState));
-    expect(enrichedState.checkedLocations).toStrictEqual(ImmutableSet(startRegionLocs.slice(0, 1)));
+    state = advance(state);
+    expect(state.checkedLocations).toStrictEqual(ImmutableSet(startRegionLocs.slice(0, 1)));
 
     // 3 actions are "check, move, (movement penalty)" again.
-    enrichedState = enrich(advance(enrichedState));
-    expect(enrichedState.checkedLocations).toStrictEqual(ImmutableSet(startRegionLocs.slice(0, 2)));
+    state = advance(state);
+    expect(state.checkedLocations).toStrictEqual(ImmutableSet(startRegionLocs.slice(0, 2)));
 
     // 3 actions are "fail, check, move".
-    enrichedState = enrich(advance(enrichedState));
-    expect(enrichedState.checkedLocations).toStrictEqual(ImmutableSet(startRegionLocs.slice(0, 3)));
+    state = advance(state);
+    expect(state.checkedLocations).toStrictEqual(ImmutableSet(startRegionLocs.slice(0, 3)));
 
     // 3 actions are "(movement penalty), check, move".
-    enrichedState = enrich(advance(enrichedState));
-    expect(enrichedState.checkedLocations).toStrictEqual(ImmutableSet(startRegionLocs.slice(0, 4)));
+    state = advance(state);
+    expect(state.checkedLocations).toStrictEqual(ImmutableSet(startRegionLocs.slice(0, 4)));
 
     // 3 actions are "check, move, check".
-    enrichedState = enrich(advance(enrichedState));
-    expect(enrichedState.checkedLocations).toStrictEqual(ImmutableSet(startRegionLocs.slice(0, 6)));
+    state = advance(state);
+    expect(state.checkedLocations).toStrictEqual(ImmutableSet(startRegionLocs.slice(0, 6)));
   });
 
   test('positive food factor should grant one extra action', () => {
     const { allLocations, allRegions, startRegion } = BAKED_DEFINITIONS_BY_VICTORY_LANDMARK.captured_goldfish;
     const startRegionLocs = getLocs(allRegions[startRegion]);
-    let enrichedState = getEnrichedStateWith({
+    let state = getTestStateWith({
       ...initialGameStateFor('captured_goldfish'),
       foodFactor: 2,
       prng: prngs.lucky.prng,
     });
 
     // 4 actions are "check, move, check, move".
-    enrichedState = enrich(advance(enrichedState));
-    expect(enrichedState.checkedLocations).toStrictEqual(ImmutableSet(startRegionLocs.slice(0, 2)));
-    expect(allLocations[enrichedState.currentLocation].regionLocationKey[1]).toStrictEqual(2);
+    state = advance(state);
+    expect(state.checkedLocations).toStrictEqual(ImmutableSet(startRegionLocs.slice(0, 2)));
+    expect(allLocations[state.currentLocation].regionLocationKey[1]).toStrictEqual(2);
 
     // 4 actions are "check, move, check, move".
-    enrichedState = enrich(advance(enrichedState));
-    expect(enrichedState.checkedLocations).toStrictEqual(ImmutableSet(startRegionLocs.slice(0, 4)));
-    expect(allLocations[enrichedState.currentLocation].regionLocationKey[1]).toStrictEqual(4);
+    state = advance(state);
+    expect(state.checkedLocations).toStrictEqual(ImmutableSet(startRegionLocs.slice(0, 4)));
+    expect(allLocations[state.currentLocation].regionLocationKey[1]).toStrictEqual(4);
 
     // 3 actions are "check, move, check".
-    enrichedState = enrich(advance(enrichedState));
-    expect(enrichedState.checkedLocations).toStrictEqual(ImmutableSet(startRegionLocs.slice(0, 6)));
-    expect(allLocations[enrichedState.currentLocation].regionLocationKey[1]).toStrictEqual(5);
-    expect(allLocations[enrichedState.targetLocation()].regionLocationKey[1]).toStrictEqual(6);
+    state = advance(state);
+    expect(state.checkedLocations).toStrictEqual(ImmutableSet(startRegionLocs.slice(0, 6)));
+    expect(allLocations[state.currentLocation].regionLocationKey[1]).toStrictEqual(5);
+    expect(allLocations[state.targetLocationResult.location].regionLocationKey[1]).toStrictEqual(6);
 
-    enrichedState = enrich(receiveItems(enrichedState, [networkIdLookup.well_fed]));
+    state = receiveItems(state, [networkIdLookup.well_fed]);
 
     // 4 actions are "move, check, move, check".
-    enrichedState = enrich(advance(enrichedState));
-    expect(enrichedState.checkedLocations).toStrictEqual(ImmutableSet(startRegionLocs.slice(0, 8)));
-    expect(allLocations[enrichedState.currentLocation].regionLocationKey[1]).toStrictEqual(7);
-    expect(allLocations[enrichedState.targetLocation()].regionLocationKey[1]).toStrictEqual(8);
-    expect(enrichedState.foodFactor).toStrictEqual(4);
+    state = advance(state);
+    expect(state.checkedLocations).toStrictEqual(ImmutableSet(startRegionLocs.slice(0, 8)));
+    expect(allLocations[state.currentLocation].regionLocationKey[1]).toStrictEqual(7);
+    expect(allLocations[state.targetLocationResult.location].regionLocationKey[1]).toStrictEqual(8);
+    expect(state.foodFactor).toStrictEqual(4);
   });
 
   test('negative food factor should subtract one action', () => {
     const { allLocations, allRegions, startRegion } = BAKED_DEFINITIONS_BY_VICTORY_LANDMARK.captured_goldfish;
     const startRegionLocs = getLocs(allRegions[startRegion]);
-    let enrichedState = getEnrichedStateWith({
+    let state = getTestStateWith({
       ...initialGameStateFor('captured_goldfish'),
       foodFactor: -2,
       prng: prngs.lucky.prng,
     });
 
     // 2 actions are "check, move".
-    enrichedState = enrich(advance(enrichedState));
-    expect(enrichedState.checkedLocations).toStrictEqual(ImmutableSet(startRegionLocs.slice(0, 1)));
-    expect(allLocations[enrichedState.currentLocation].regionLocationKey[1]).toStrictEqual(1);
+    state = advance(state);
+    expect(state.checkedLocations).toStrictEqual(ImmutableSet(startRegionLocs.slice(0, 1)));
+    expect(allLocations[state.currentLocation].regionLocationKey[1]).toStrictEqual(1);
 
     // 2 actions are "check, move".
-    enrichedState = enrich(advance(enrichedState));
-    expect(enrichedState.checkedLocations).toStrictEqual(ImmutableSet(startRegionLocs.slice(0, 2)));
-    expect(allLocations[enrichedState.currentLocation].regionLocationKey[1]).toStrictEqual(2);
+    state = advance(state);
+    expect(state.checkedLocations).toStrictEqual(ImmutableSet(startRegionLocs.slice(0, 2)));
+    expect(allLocations[state.currentLocation].regionLocationKey[1]).toStrictEqual(2);
 
     // 3 actions are "check, move, check".
-    enrichedState = enrich(advance(enrichedState));
-    expect(enrichedState.checkedLocations).toStrictEqual(ImmutableSet(startRegionLocs.slice(0, 4)));
-    expect(allLocations[enrichedState.currentLocation].regionLocationKey[1]).toStrictEqual(3);
-    expect(allLocations[enrichedState.targetLocation()].regionLocationKey[1]).toStrictEqual(4);
+    state = advance(state);
+    expect(state.checkedLocations).toStrictEqual(ImmutableSet(startRegionLocs.slice(0, 4)));
+    expect(allLocations[state.currentLocation].regionLocationKey[1]).toStrictEqual(3);
+    expect(allLocations[state.targetLocationResult.location].regionLocationKey[1]).toStrictEqual(4);
 
-    enrichedState = enrich(receiveItems(enrichedState, [networkIdLookup.upset_tummy]));
+    state = receiveItems(state, [networkIdLookup.upset_tummy]);
 
     // 2 actions are "move, check".
-    enrichedState = enrich(advance(enrichedState));
-    expect(enrichedState.checkedLocations).toStrictEqual(ImmutableSet(startRegionLocs.slice(0, 5)));
-    expect(allLocations[enrichedState.currentLocation].regionLocationKey[1]).toStrictEqual(4);
-    expect(allLocations[enrichedState.targetLocation()].regionLocationKey[1]).toStrictEqual(5);
-    expect(enrichedState.foodFactor).toStrictEqual(-4);
+    state = advance(state);
+    expect(state.checkedLocations).toStrictEqual(ImmutableSet(startRegionLocs.slice(0, 5)));
+    expect(allLocations[state.currentLocation].regionLocationKey[1]).toStrictEqual(4);
+    expect(allLocations[state.targetLocationResult.location].regionLocationKey[1]).toStrictEqual(5);
+    expect(state.foodFactor).toStrictEqual(-4);
   });
 
   test('distraction counter should waste entire round', () => {
     const { allLocations, allRegions, startRegion } = BAKED_DEFINITIONS_BY_VICTORY_LANDMARK.captured_goldfish;
     const startRegionLocs = getLocs(allRegions[startRegion]);
-    let enrichedState = getEnrichedStateWith({
+    let state = getTestStateWith({
       ...initialGameStateFor('captured_goldfish'),
       prng: prngs.lucky.prng,
     });
 
     // distraction should also burn through your food factor.
-    enrichedState = enrich(receiveItems(enrichedState, [networkIdLookup.well_fed]));
+    state = receiveItems(state, [networkIdLookup.well_fed]);
 
     // distraction counter won't go above 3.
-    enrichedState = enrich(receiveItems(enrichedState, Range(0, 3).map(() => networkIdLookup.distracted)));
-    Range(0, 3).forEach(() => enrichedState = enrich(advance(enrichedState)));
-    enrichedState = enrich(receiveItems(enrichedState, Range(0, 2).map(() => networkIdLookup.distracted)));
-    Range(0, 2).forEach(() => enrichedState = enrich(advance(enrichedState)));
+    state = receiveItems(state, Range(0, 3).map(() => networkIdLookup.distracted));
+    Range(0, 3).forEach(() => state = advance(state));
+    state = receiveItems(state, Range(0, 2).map(() => networkIdLookup.distracted));
+    Range(0, 2).forEach(() => state = advance(state));
 
     // 3 actions are "check, move, check"
-    enrichedState = enrich(advance(enrichedState));
-    expect(enrichedState.checkedLocations).toStrictEqual(ImmutableSet(startRegionLocs.slice(0, 2)));
-    expect(allLocations[enrichedState.currentLocation].regionLocationKey[1]).toStrictEqual(1);
-    expect(allLocations[enrichedState.targetLocation()].regionLocationKey[1]).toStrictEqual(2);
+    state = advance(state);
+    expect(state.checkedLocations).toStrictEqual(ImmutableSet(startRegionLocs.slice(0, 2)));
+    expect(allLocations[state.currentLocation].regionLocationKey[1]).toStrictEqual(1);
+    expect(allLocations[state.targetLocationResult.location].regionLocationKey[1]).toStrictEqual(2);
   });
 
   test('style factor should improve modifier', () => {
     const { allLocations, allRegions, startRegion } = BAKED_DEFINITIONS_BY_VICTORY_LANDMARK.captured_goldfish;
     const startRegionLocs = getLocs(allRegions[startRegion]);
-    let enrichedState = getEnrichedStateWith({
+    let state = getTestStateWith({
       ...initialGameStateFor('captured_goldfish'),
       prng: prngs._6_11.prng,
     });
 
-    enrichedState = enrich(receiveItems(enrichedState, Range(0, 2).map(() => networkIdLookup.stylish)));
+    state = receiveItems(state, Range(0, 2).map(() => networkIdLookup.stylish));
 
     // 3 actions are "check, move, check"
-    enrichedState = enrich(advance(enrichedState));
-    expect(enrichedState.checkedLocations).toStrictEqual(ImmutableSet(startRegionLocs.slice(0, 2)));
-    expect(allLocations[enrichedState.currentLocation].regionLocationKey[1]).toStrictEqual(1);
-    expect(allLocations[enrichedState.targetLocation()].regionLocationKey[1]).toStrictEqual(2);
+    state = advance(state);
+    expect(state.checkedLocations).toStrictEqual(ImmutableSet(startRegionLocs.slice(0, 2)));
+    expect(allLocations[state.currentLocation].regionLocationKey[1]).toStrictEqual(1);
+    expect(allLocations[state.targetLocationResult.location].regionLocationKey[1]).toStrictEqual(2);
   });
 
   test('go mode', () => {
     const { allLocations, allRegions, startRegion, victoryLocationsByYamlKey } = BAKED_DEFINITIONS_BY_VICTORY_LANDMARK.snakes_on_a_planet;
     const victoryLocation = victoryLocationsByYamlKey.get('snakes_on_a_planet') ?? NaN;
     const lastItemYamlKey = 'mongoose_in_a_combat_spacecraft';
-    let enrichedState = getEnrichedStateWith({
+    let state = getTestStateWith({
       ...initialGameStateFor('snakes_on_a_planet'),
       receivedItemNetworkIds: List(allLocations
         .filter(l => l.unrandomizedProgressionItemYamlKey !== null && l.unrandomizedProgressionItemYamlKey !== lastItemYamlKey)
@@ -401,25 +400,25 @@ describe('game-logic', () => {
     // YAML-dependent, but seriously, if you advance 2 times with rolls forced to be natural 1,
     // and that somehow brings you out of the starting region, then that's a BIG change.
     for (let i = 0; i < 2; i++) {
-      enrichedState = enrich(advance(enrichedState));
-      expect(allLocations[enrichedState.targetLocation()].regionLocationKey[0]).toStrictEqual(startRegion);
-      enrichedState = enrich({ ...enrichedState, prng: prngs.unlucky.prng });
+      state = advance(state);
+      expect(allLocations[state.targetLocationResult.location].regionLocationKey[0]).toStrictEqual(startRegion);
+      state.prng = prngs.unlucky.prng;
     }
 
     // now give it that last randomized item and see it shoot for the moon all the way through.
-    enrichedState = enrich(receiveItems(enrichedState, [networkIdLookup[lastItemYamlKey]]));
+    state = receiveItems(state, [networkIdLookup[lastItemYamlKey]]);
 
     let advancesSoFar = 0;
     for (;;) {
-      enrichedState = enrich({ ...enrichedState, prng: prngs.lucky.prng });
-      enrichedState = enrich(advance(enrichedState));
-      if (enrichedState.locationIsChecked()[victoryLocation]) {
+      state.prng = prngs.lucky.prng;
+      state = advance(state);
+      if (state.locationIsChecked[victoryLocation]) {
         break;
       }
 
       // it's probably impossible for it to even go above 31, probably.
       expect(++advancesSoFar).toBeLessThan(50);
-      expect(allRegions[allLocations[enrichedState.targetLocation()].regionLocationKey[0]]).toHaveProperty('loc');
+      expect(allRegions[allLocations[state.targetLocationResult.location].regionLocationKey[0]]).toHaveProperty('loc');
     }
   });
 
@@ -430,19 +429,18 @@ describe('game-logic', () => {
     const basketball = locationNameLookup.get('Basketball') ?? NaN;
     const prawnStars = locationNameLookup.get('Prawn Stars') ?? NaN;
 
-    let enrichedState = getEnrichedStateWith({
+    let state = getTestStateWith({
       ...initialGameStateFor('captured_goldfish'),
       prng: prngs.unlucky.prng,
     });
 
-    const throwawayResult = addUserRequestedLocation(enrichedState.definingState, 1, prawnStars);
+    const throwawayResult = addUserRequestedLocation(state.state, 1, prawnStars);
     expect(throwawayResult).toMatchObject({ kind: 'newly-added' });
-    enrichedState = enrich(throwawayResult.newState);
     // should NOT be targeting Prawn Stars now, because we can't reach it out the gate.
-    expect(enrichedState.targetLocation()).not.toStrictEqual(prawnStars);
+    expect(throwawayResult.newState.targetLocationResult.location).not.toStrictEqual(prawnStars);
 
     // just restart it, giving it what's needed to reach Prawn Stars
-    enrichedState = getEnrichedStateWith({
+    state = getTestStateWith({
       ...initialGameStateFor('captured_goldfish'),
       checkedLocations: ImmutableSet([basketball]),
       receivedItemNetworkIds: List([
@@ -451,56 +449,56 @@ describe('game-logic', () => {
       ]),
       prng: prngs.unlucky.prng,
     });
-    const firstResult = addUserRequestedLocation(enrichedState, 1, prawnStars);
-    enrichedState = enrich(firstResult.newState);
-    const sameUserResult = addUserRequestedLocation(enrichedState, 1, prawnStars);
-    enrichedState = enrich(sameUserResult.newState);
+    const firstResult = addUserRequestedLocation(state, 1, prawnStars);
+    state = firstResult.newState;
+    const sameUserResult = addUserRequestedLocation(state, 1, prawnStars);
+    state = sameUserResult.newState;
     expect(firstResult).toMatchObject({
       kind: 'newly-added',
     });
-    expect(enrichedState.targetLocation()).toStrictEqual(prawnStars);
-    expect(enrichedState.targetLocationReason()).toStrictEqual('user-requested');
+    expect(state.targetLocationResult.location).toStrictEqual(prawnStars);
+    expect(state.targetLocationResult.reason).toStrictEqual('user-requested');
     expect(sameUserResult).toMatchObject({
       kind: 'already-requested',
       userSlots: [1],
     });
-    expect(enrichedState.userRequestedLocations).toStrictEqual(List([
+    expect(state.userRequestedLocations).toStrictEqual(List([
       { userSlot: 1, location: prawnStars },
     ]));
-    const differentUserResult = addUserRequestedLocation(enrichedState, 2, prawnStars);
-    enrichedState = enrich(differentUserResult.newState);
+    const differentUserResult = addUserRequestedLocation(state, 2, prawnStars);
+    state = differentUserResult.newState;
     expect(differentUserResult).toMatchObject({
       kind: 'already-requested',
       userSlots: [1],
     });
-    expect(enrichedState.userRequestedLocations).toStrictEqual(List([
+    expect(state.userRequestedLocations).toStrictEqual(List([
       { userSlot: 1, location: prawnStars },
       { userSlot: 2, location: prawnStars },
     ]));
 
     // teleport the rat over to Prawn Stars and have it do its thing (remember it's rolling all
     // natural 1s today).
-    enrichedState = enrich({ ...enrichedState, currentLocation: prawnStars });
-    enrichedState = enrich(advance(enrichedState));
+    state.currentLocation = prawnStars;
+    state = advance(state);
 
     // it should still be there, and it should still be our priority location.
-    expect(enrichedState.currentLocation).toStrictEqual(prawnStars);
-    expect(enrichedState.userRequestedLocations).toStrictEqual(List([
+    expect(state.currentLocation).toStrictEqual(prawnStars);
+    expect(state.userRequestedLocations).toStrictEqual(List([
       { userSlot: 1, location: prawnStars },
       { userSlot: 2, location: prawnStars },
     ]));
 
     // now roll natural 20s.
-    enrichedState = enrich({ ...enrichedState, prng: prngs.lucky.prng });
-    enrichedState = enrich(advance(enrichedState));
+    state.prng = prngs.lucky.prng;
+    state = advance(state);
 
-    expect(enrichedState.userRequestedLocations).toStrictEqual(List());
+    expect(state.userRequestedLocations).toStrictEqual(List());
   });
 
   test('startled should move player towards start', () => {
     const { allRegions, startLocation, startRegion } = BAKED_DEFINITIONS_BY_VICTORY_LANDMARK.captured_goldfish;
     const lastLocationInStartRegion = getLocs(allRegions[startRegion])[-1];
-    let enrichedState = getEnrichedStateWith({
+    let state = getTestStateWith({
       ...initialGameStateFor('captured_goldfish'),
 
       // force the first steps to move it towards the last reachable location in this region
@@ -508,56 +506,56 @@ describe('game-logic', () => {
       userRequestedLocations: List([{ userSlot: 0, location: lastLocationInStartRegion }]),
     });
 
-    enrichedState = enrich(advance(enrichedState));
-    const middleLocation = enrichedState.currentLocation;
-    enrichedState = enrich(advance(enrichedState));
+    state = advance(state);
+    const middleLocation = state.currentLocation;
+    state = advance(state);
     // if this next one fails, then it's because the YAML file changed too much.
-    expect(enrichedState.currentLocation).not.toStrictEqual(lastLocationInStartRegion);
+    expect(state.currentLocation).not.toStrictEqual(lastLocationInStartRegion);
 
     // even though it's all high rolls, we shouldn't have any checks because the rat is hard-prioritizing.
-    expect(enrichedState.checkedLocations).toStrictEqual(ImmutableSet());
+    expect(state.checkedLocations).toStrictEqual(ImmutableSet());
 
-    enrichedState = enrich(receiveItems(enrichedState, [networkIdLookup.startled]));
-    expect(enrichedState.targetLocation()).toStrictEqual(startLocation);
+    state = receiveItems(state, [networkIdLookup.startled]);
+    expect(state.targetLocationResult.location).toStrictEqual(startLocation);
 
     // it used all its movement to get from middleLocation to here previously, so being startled
     // should cause it to use that same movement to get exactly back to middleLocation again.
-    enrichedState = enrich(advance(enrichedState));
-    expect(enrichedState.startledCounter).toStrictEqual(0);
-    expect(enrichedState.currentLocation).toStrictEqual(middleLocation);
+    state = advance(state);
+    expect(state.startledCounter).toStrictEqual(0);
+    expect(state.currentLocation).toStrictEqual(middleLocation);
   });
 
   test('startled should take priority over distracted', () => {
     const { allRegions, startRegion } = BAKED_DEFINITIONS_BY_VICTORY_LANDMARK.captured_goldfish;
     const startRegionLocs = getLocs(allRegions[startRegion]);
     const lastLocationInStartRegion = startRegionLocs.at(-1) ?? NaN;
-    let enrichedState = getEnrichedStateWith({
+    let state = getTestStateWith({
       ...initialGameStateFor('captured_goldfish'),
       prng: prngs.lucky.prng,
       currentLocation: lastLocationInStartRegion,
     });
 
-    enrichedState = enrich(receiveItems(enrichedState, [
+    state = receiveItems(state, [
       networkIdLookup.startled,
       ...Range(0, 2).map(() => networkIdLookup.distracted),
-    ]));
+    ]);
 
     // first step, we're startled out of our distraction.
-    enrichedState = enrich(advance(enrichedState));
+    state = advance(state);
     const expectedStartledTarget = startRegionLocs.at(-10) ?? NaN;
-    expect(enrichedState.startledCounter).toStrictEqual(0);
-    expect(enrichedState.distractionCounter).toStrictEqual(1);
-    expect(enrichedState.currentLocation).toStrictEqual(expectedStartledTarget);
+    expect(state.startledCounter).toStrictEqual(0);
+    expect(state.distractionCounter).toStrictEqual(1);
+    expect(state.currentLocation).toStrictEqual(expectedStartledTarget);
 
     // second step, there's a new distraction that we hadn't gotten to yet.
-    enrichedState = enrich(advance(enrichedState));
+    state = advance(state);
     // distraction burns a whole step
-    expect(enrichedState.currentLocation).toStrictEqual(expectedStartledTarget);
+    expect(state.currentLocation).toStrictEqual(expectedStartledTarget);
 
     // now we're fine. 3 actions are "reorient, check, move".
-    enrichedState = enrich(advance(enrichedState));
-    expect(enrichedState.checkedLocations).toStrictEqual(ImmutableSet([expectedStartledTarget]));
-    expect(enrichedState.currentLocation).not.toStrictEqual(expectedStartledTarget);
+    state = advance(state);
+    expect(state.checkedLocations).toStrictEqual(ImmutableSet([expectedStartledTarget]));
+    expect(state.currentLocation).not.toStrictEqual(expectedStartledTarget);
   });
 
   test.each(['smart', 'conspiratorial'] as const)('%s should resolve to nearest reachable if possible (regression test for #100)', (aura) => {
@@ -568,36 +566,47 @@ describe('game-logic', () => {
     const spoilerData: BitArray = aura === 'conspiratorial'
       ? initialGameState.locationIsTrap
       : initialGameState.locationIsProgression;
+    const locationAfterStartLocation = startRegionLocs.at(1) ?? NaN;
     spoilerData[startLocation] = 1;
+    spoilerData[locationAfterStartLocation] = 1;
     spoilerData[locationsBeforePrawnStars[0]] = 1;
     spoilerData[locationsBeforePrawnStars.at(-1) ?? NaN] = 1;
-    let enrichedState = getEnrichedStateWith({
+    let state = getTestStateWith({
       ...initialGameState,
       currentLocation: startRegionLocs.at(-1) ?? NaN,
     });
 
     // even though there's a target RIGHT on the other side, we still favor the nearest one that
     // we can already reach with what we currently have.
-    enrichedState = enrich(receiveItems(enrichedState, [networkIdLookup[aura]]));
-    expect(enrichedState.auraDrivenLocations).toStrictEqual(List([startLocation]));
-    expect(enrichedState.targetLocation()).toStrictEqual(startLocation);
-    expect(enrichedState.targetLocationReason()).toStrictEqual('aura-driven');
+    state = receiveItems(state, [networkIdLookup[aura]]);
+    expect(state.auraDrivenLocations).toStrictEqual(List([locationAfterStartLocation]));
+    expect(state.targetLocationResult.location).toStrictEqual(locationAfterStartLocation);
+    expect(state.targetLocationResult.reason).toStrictEqual('aura-driven');
+
+    // do another one (required for the #100 test)
+    state = receiveItems(state, [networkIdLookup[aura]]);
+    expect(state.auraDrivenLocations).toStrictEqual(List([locationAfterStartLocation, startLocation]));
+    expect(state.targetLocationResult.location).toStrictEqual(locationAfterStartLocation);
+    expect(state.targetLocationResult.reason).toStrictEqual('aura-driven');
 
     // if there's nothing else that we can reach, then we should NOT target the unreachable one
     // that's just out of reach. it should just fizzle.
-    enrichedState = enrich(receiveItems(enrichedState, [networkIdLookup[aura]]));
-    expect(enrichedState.auraDrivenLocations).toStrictEqual(List([startLocation]));
-    expect(enrichedState.targetLocation()).toStrictEqual(startLocation);
-    expect(enrichedState.targetLocationReason()).toStrictEqual('aura-driven');
+    state = receiveItems(state, [networkIdLookup[aura]]);
+    expect(state.auraDrivenLocations).toStrictEqual(List([locationAfterStartLocation, startLocation]));
+    expect(state.targetLocationResult.location).toStrictEqual(locationAfterStartLocation);
+    expect(state.targetLocationResult.reason).toStrictEqual('aura-driven');
 
     // #100: it also shouldn't re-prioritize the same location after it's been checked. uniquely to
     // this version (and not the C# version that it's ported from), this will respond to the server
     // running a /send_location command. (we're probably still hopelessly lost for multiple active
     // sessions on the same slot, though).
-    enrichedState = enrich(normalize({ ...enrichedState, checkedLocations: enrichedState.checkedLocations.add(startLocation) }));
-    expect(enrichedState.auraDrivenLocations).toStrictEqual(List());
-    enrichedState = enrich(receiveItems(enrichedState, [networkIdLookup[aura]]));
-    expect(enrichedState.auraDrivenLocations).toStrictEqual(List());
+    //
+    // 2026-12-24 update: the fix has been moved. locations that were once aura-driven but had since
+    // become checked for any reason are now ignored during advance. so the manner in which we were
+    // testing this before ("make sure that we purge this list promptly") needs to change.
+    state.checkedLocations = state.checkedLocations.add(startLocation);
+    state = advance(state);
+    expect(state.targetLocationResult.location).toStrictEqual(locationAfterStartLocation);
   });
 
   test('user-requested locations past clearable landmarks should block the player (regression test for #45)', () => {
@@ -607,7 +616,7 @@ describe('game-logic', () => {
     const locationsBeforePrawnStars = getLocs(allRegions[allRegions[allLocations[locationNameLookup.get('Prawn Stars') ?? NaN].regionLocationKey[0]].connected.backward[0]]);
     const startRegionLocs = getLocs(allRegions[startRegion]);
 
-    let enrichedState = getEnrichedStateWith({
+    let state = getTestStateWith({
       ...initialGameStateFor('captured_goldfish'),
       receivedItemNetworkIds: List(Range(0, 5).map(() => pack_rat)),
       currentLocation: startRegionLocs.at(-1) ?? NaN,
@@ -617,20 +626,20 @@ describe('game-logic', () => {
     // roll as low as possible for a few steps (not enough for the mercy factor to guarantee it).
     const FAILURE_COUNT = 3;
     for (let i = 0; i < FAILURE_COUNT; i++) {
-      enrichedState = enrich({ ...enrichedState, prng: prngs.unlucky.prng });
-      enrichedState = enrich(advance(enrichedState));
+      state.prng = prngs.unlucky.prng;
+      state = advance(state);
     }
 
     // no cheating -- it actually has to clear the landmark first!
-    expect(enrichedState.currentLocation).toStrictEqual(basketball);
-    expect(enrichedState.targetLocationReason()).toStrictEqual('user-requested');
+    expect(state.currentLocation).toStrictEqual(basketball);
+    expect(state.targetLocationResult.reason).toStrictEqual('user-requested');
 
     // in fact, you know what, let's get a bit strict on exactly what needed to have happened here.
     // it really needed to TRY as much as possible at each step. the first one is less relevant to
     // what we're testing here since it depends on the details of target switching and movement, but
     // as long as FAILURE_COUNT is greater than 1, its last attempt should have spent all 3 actions
     // trying nothing but attempts at progressing towards its singular goal of helping the user out.
-    expect(enrichedState.mercyFactor).toStrictEqual(FAILURE_COUNT);
+    expect(state.mercyFactor).toStrictEqual(FAILURE_COUNT);
 
     // enforce it to the extent that its PRNG state must literally look exactly like it would look
     // after rolling 3 times from where we forced it to start. no learned helplessness or anything.
@@ -638,7 +647,7 @@ describe('game-logic', () => {
     uniformInt(expectedPrng, 1, 20);
     uniformInt(expectedPrng, 1, 20);
     uniformInt(expectedPrng, 1, 20);
-    expect(enrichedState.prng.getState()).toStrictEqual(expectedPrng.getState());
+    expect(state.prng.getState()).toStrictEqual(expectedPrng.getState());
   });
 
   // this test was added in the C# version after playtesting revealed it to feel WAY too punishing
@@ -652,16 +661,16 @@ describe('game-logic', () => {
     const basketball = locationNameLookup.get('Basketball') ?? NaN;
     const startRegionLocs = getLocs(allRegions[startRegion]);
 
-    let enrichedState = getEnrichedStateWith({
+    let state = getTestStateWith({
       ...initialGameStateFor('captured_goldfish'),
       receivedItemNetworkIds: List(Range(0, 5).map(() => pack_rat)),
       userRequestedLocations: List([{ userSlot: 0, location: basketball }]),
     });
 
-    enrichedState = enrich(advance(enrichedState));
+    state = advance(state);
 
     // it needs to have moved forward 9 times.
-    expect(enrichedState.currentLocation).toStrictEqual(startRegionLocs[9]);
+    expect(state.currentLocation).toStrictEqual(startRegionLocs[9]);
   });
 
   test('user-requested location checks should bypass unreachable locations (regression test for #53)', () => {
@@ -670,7 +679,7 @@ describe('game-logic', () => {
     const lastLocationBeforeBasketball = startRegionLocs.at(-1) ?? NaN;
     const basketball = locationNameLookup.get('Basketball') ?? NaN;
 
-    let enrichedState = getEnrichedStateWith({
+    let state = getTestStateWith({
       ...initialGameStateFor('captured_goldfish'),
       checkedLocations: ImmutableSet([lastLocationBeforeBasketball]),
       currentLocation: lastLocationBeforeBasketball,
@@ -680,9 +689,9 @@ describe('game-logic', () => {
       ]),
       prng: prngs.unlucky.prng,
     });
-    enrichedState = enrich(advance(enrichedState));
+    state = advance(state);
 
-    expect(enrichedState.targetLocation()).not.toStrictEqual(lastLocationBeforeBasketball);
+    expect(state.targetLocationResult.location).not.toStrictEqual(lastLocationBeforeBasketball);
   });
 
   test('startled should not move through locked locations', () => {
@@ -697,7 +706,7 @@ describe('game-logic', () => {
     const afterPirateBakeSale1 = locationNameLookup.get('After Pirate Bake Sale #1') ?? NaN;
     const bowlingBallDoor = locationNameLookup.get('Bowling Ball Door') ?? NaN;
 
-    let enrichedState = getEnrichedStateWith({
+    let state = getTestStateWith({
       ...initialGameStateFor('captured_goldfish'),
       currentLocation: afterPirateBakeSale1,
       receivedItemNetworkIds: List([
@@ -715,14 +724,14 @@ describe('game-logic', () => {
       ]),
     });
     for (let i = 0; i < 100; i++) {
-      enrichedState = enrich(receiveItems(enrichedState, [networkIdLookup.startled]));
-      enrichedState = enrich(advance(enrichedState));
-      if (enrichedState.currentLocation === startLocation) {
+      state = receiveItems(state, [networkIdLookup.startled]);
+      state = advance(state);
+      if (state.currentLocation === startLocation) {
         break;
       }
     }
 
-    for (const action of enrichedState.outgoingAnimatableActions) {
+    for (const action of state.outgoingAnimatableActions) {
       if (action.type !== 'move') {
         continue;
       }
@@ -752,12 +761,12 @@ describe('game-logic', () => {
     const itchy_iron_wool_sweater = networkIdForItemWithAuras([
       'stylish', 'distracted', 'sluggish',
     ]);
-    let enrichedState = getEnrichedStateWith({
+    let state = getTestStateWith({
       ...initialGameState,
       aurasGrantedByItemNetworkId,
     });
 
-    enrichedState = enrich(receiveItems(enrichedState, [
+    state = receiveItems(state, [
       // upset_tummy, upset_tummy, upset_tummy, unlucky, startled, startled, startled, sluggish
       rat_poison,
 
@@ -772,15 +781,15 @@ describe('game-logic', () => {
 
       // confident
       weapons_grade_folding_chair,
-    ]));
+    ]);
 
-    expect.soft(enrichedState.foodFactor).toStrictEqual(-10);
-    expect.soft(enrichedState.luckFactor).toStrictEqual(-1);
-    expect.soft(enrichedState.startledCounter).toStrictEqual(3);
-    expect.soft(enrichedState.energyFactor).toStrictEqual(10); // 5 canceled by the first confidence!
-    expect.soft(enrichedState.styleFactor).toStrictEqual(2);
-    expect.soft(enrichedState.distractionCounter).toStrictEqual(0); // canceled by the first confidence!
-    expect.soft(enrichedState.hasConfidence).toStrictEqual(true);
+    expect.soft(state.foodFactor).toStrictEqual(-10);
+    expect.soft(state.luckFactor).toStrictEqual(-1);
+    expect.soft(state.startledCounter).toStrictEqual(3);
+    expect.soft(state.energyFactor).toStrictEqual(10); // 5 canceled by the first confidence!
+    expect.soft(state.styleFactor).toStrictEqual(2);
+    expect.soft(state.distractionCounter).toStrictEqual(0); // canceled by the first confidence!
+    expect.soft(state.hasConfidence).toStrictEqual(true);
   });
 
   test('regression test for #92, which was an issue with the "closest reachable unchecked" logic', () => {
@@ -795,7 +804,7 @@ describe('game-logic', () => {
     const capturedGoldfish = locationNameLookup.get('Captured Goldfish') ?? NaN;
     const beforeGoldfish2 = locationNameLookup.get('Before Goldfish #2') ?? NaN;
 
-    let enrichedState = getEnrichedStateWith({
+    let state = getTestStateWith({
       ...initialGameStateFor('snakes_on_a_planet'),
       currentLocation: beforeGoldfish2,
       receivedItemNetworkIds: List([
@@ -826,16 +835,16 @@ describe('game-logic', () => {
 
     // the rat has everything it needs to make a few location checks. make sure it does that and
     // doesn't instead go into a loop like it was seen doing before.
-    const initialCheckedLocationCount = enrichedState.checkedLocations.size;
+    const initialCheckedLocationCount = state.checkedLocations.size;
     const locationWasVisited = new BitArray(allLocations.length);
     for (;;) {
-      enrichedState = enrich(advance(enrichedState));
-      if (enrichedState.checkedLocations.size > initialCheckedLocationCount) {
+      state = advance(state);
+      if (state.checkedLocations.size > initialCheckedLocationCount) {
         break;
       }
 
       // this part ensures that the test will not loop forever
-      const currentLocation = enrichedState.currentLocation;
+      const currentLocation = state.currentLocation;
       expect(locationWasVisited[currentLocation]).toStrictEqual(0);
       locationWasVisited[currentLocation] = 1;
     }
@@ -859,7 +868,7 @@ describe('game-logic', () => {
       ? [basketball, prawnStars, pirateBakeSale]
       : [basketball, angryTurtles, restaurant];
 
-    let enrichedState = getEnrichedStateWith({
+    let state = getTestStateWith({
       ...initialGameStateFor('captured_goldfish'),
       currentLocation: basketball,
       receivedItemNetworkIds: List([
@@ -876,14 +885,14 @@ describe('game-logic', () => {
     });
 
     for (let i = 0; i < 10; i++) {
-      enrichedState = enrich({ ...enrichedState, prng: prngs.lucky.prng });
-      enrichedState = enrich(advance(enrichedState));
-      if (enrichedState.locationIsChecked()[bowlingBallDoor]) {
+      state.prng = prngs.lucky.prng;
+      state = advance(state);
+      if (state.locationIsChecked[bowlingBallDoor]) {
         break;
       }
     }
 
-    expect(enrichedState.checkedLocations).toContain(bowlingBallDoor);
+    expect(state.checkedLocations).toContain(bowlingBallDoor);
   });
 
   test('hyper-focus should override aura-driven and user-requested', () => {
@@ -893,47 +902,47 @@ describe('game-logic', () => {
     const userRequestedLocation = startRegionLocs.at(-1) ?? NaN;
     const auraDrivenLocation = startRegionLocs.at(-2) ?? NaN;
     (initialGameState.locationIsTrap as BitArray)[auraDrivenLocation] = 1;
-    let enrichedState = getEnrichedStateWith({
+    let state = getTestStateWith({
       ...initialGameState,
       prng: prngs.unlucky.prng,
     });
 
-    enrichedState = enrich(addUserRequestedLocation(enrichedState, 0, userRequestedLocation).newState);
-    expect(enrichedState.targetLocation()).toStrictEqual(userRequestedLocation);
-    enrichedState = enrich(receiveItems(enrichedState, [networkIdLookup.conspiratorial]));
-    expect(enrichedState.targetLocation()).toStrictEqual(auraDrivenLocation);
-    enrichedState = enrich(setOrClearHyperFocusLocation(enrichedState.definingState, startLocation));
-    expect(enrichedState.targetLocation()).toStrictEqual(startLocation);
-    enrichedState = enrich(setOrClearHyperFocusLocation(enrichedState.definingState, startLocation));
-    expect(enrichedState.targetLocation()).toStrictEqual(auraDrivenLocation);
-    enrichedState = enrich(setOrClearHyperFocusLocation(enrichedState.definingState, startLocation));
-    enrichedState = enrich(advance(enrichedState));
-    expect(enrichedState.targetLocation()).toStrictEqual(startLocation);
-    enrichedState = enrich({ ...enrichedState, prng: prngs.lucky.prng });
-    enrichedState = enrich(advance(enrichedState));
-    expect(enrichedState.hyperFocusLocation).toBeNull();
-    expect(enrichedState.targetLocation()).toStrictEqual(auraDrivenLocation);
+    state = addUserRequestedLocation(state, 0, userRequestedLocation).newState;
+    expect(state.targetLocationResult.location).toStrictEqual(userRequestedLocation);
+    state = receiveItems(state, [networkIdLookup.conspiratorial]);
+    expect(state.targetLocationResult.location).toStrictEqual(auraDrivenLocation);
+    state = setOrClearHyperFocusLocation(state.state, startLocation);
+    expect(state.targetLocationResult.location).toStrictEqual(startLocation);
+    state = setOrClearHyperFocusLocation(state.state, startLocation);
+    expect(state.targetLocationResult.location).toStrictEqual(auraDrivenLocation);
+    state = setOrClearHyperFocusLocation(state.state, startLocation);
+    state = advance(state);
+    expect(state.targetLocationResult.location).toStrictEqual(startLocation);
+    state.prng = prngs.lucky.prng;
+    state = advance(state);
+    expect(state.hyperFocusLocation).toBeNull();
+    expect(state.targetLocationResult.location).toStrictEqual(auraDrivenLocation);
   });
 
   test('reaching unchecked focused location with no remaining actions should not remove its focus (regression test for #134)', () => {
     const { startLocation, allRegions, startRegion } = BAKED_DEFINITIONS_BY_VICTORY_LANDMARK.captured_goldfish;
     const startRegionLocs = getLocs(allRegions[startRegion]);
     const userRequestedLocation = startRegionLocs.at(6) ?? NaN;
-    let enrichedState = getEnrichedStateWith({
+    let state = getTestStateWith({
       ...initialGameStateFor('captured_goldfish'),
       prng: prngs.unlucky.prng,
     });
 
     // target a location that we can only reach by spending all our actions (and so we can't make an
     // attempt for it the same turn that we reach it).
-    enrichedState = enrich(addUserRequestedLocation(enrichedState, 0, userRequestedLocation).newState);
-    enrichedState = enrich(addUserRequestedLocation(enrichedState, 0, startLocation).newState);
-    enrichedState = enrich(advance(enrichedState));
-    expect.soft(enrichedState.targetLocation()).toStrictEqual(userRequestedLocation);
-    expect.soft(enrichedState.prng.getState()).toStrictEqual(prngs.unlucky.prng.getState());
-    enrichedState = enrich(advance(enrichedState));
-    expect.soft(enrichedState.checkedLocations.size).toStrictEqual(0);
-    expect.soft(enrichedState.targetLocation()).toStrictEqual(userRequestedLocation);
+    state = addUserRequestedLocation(state, 0, userRequestedLocation).newState;
+    state = addUserRequestedLocation(state, 0, startLocation).newState;
+    state = advance(state);
+    expect.soft(state.targetLocationResult.location).toStrictEqual(userRequestedLocation);
+    expect.soft(state.prng.getState()).toStrictEqual(prngs.unlucky.prng.getState());
+    state = advance(state);
+    expect.soft(state.checkedLocations.size).toStrictEqual(0);
+    expect.soft(state.targetLocationResult.location).toStrictEqual(userRequestedLocation);
   });
 
   test('targeting unchecked landmarks should not allow the rat to pass without checking them (regression test for #152)', () => {
@@ -944,7 +953,7 @@ describe('game-logic', () => {
     const pirateShip = locationNameLookup.get('Pirate Bake Sale') ?? NaN;
     const afterPirateShip14 = locationNameLookup.get('After Pirate Bake Sale #14') ?? NaN;
 
-    let enrichedState = getEnrichedStateWith({
+    let state = getTestStateWith({
       ...initialGameStateFor('captured_goldfish'),
       prng: prngs.unlucky.prng,
       receivedItemNetworkIds: List([
@@ -954,16 +963,36 @@ describe('game-logic', () => {
       ]),
     });
 
-    enrichedState = enrich(addUserRequestedLocation(enrichedState, 0, afterPirateShip14).newState);
-    enrichedState = enrich(addUserRequestedLocation(enrichedState, 0, basketball).newState);
-    enrichedState = enrich(addUserRequestedLocation(enrichedState, 0, pirateShip).newState);
-    enrichedState = enrich(addUserRequestedLocation(enrichedState, 0, prawnStars).newState);
-    expect(enrichedState.targetLocation()).toStrictEqual(basketball);
+    state = addUserRequestedLocation(state, 0, afterPirateShip14).newState;
+    state = addUserRequestedLocation(state, 0, basketball).newState;
+    state = addUserRequestedLocation(state, 0, pirateShip).newState;
+    state = addUserRequestedLocation(state, 0, prawnStars).newState;
+    expect(state.targetLocationResult.location).toStrictEqual(basketball);
   });
 });
 
-function getEnrichedStateWith(initialData: Partial<DefiningGameState>): ReturnType<typeof enrich> {
-  const enrichedState = enrich(createInitialState(initialData));
+function advance(state: DefiningGameState) {
+  return makeFull($advance(state));
+}
+
+function receiveItems(state: FullState, items: Iterable<number>) {
+  return makeFull($receiveItems({ ...state, items }));
+}
+
+function addUserRequestedLocation(store: DefiningGameState, userSlot: number, location: number) {
+  const baseResult = $addUserRequestedLocation(store, userSlot, location);
+  return {
+    ...baseResult,
+    newState: makeFull(baseResult.newState),
+  };
+}
+
+function setOrClearHyperFocusLocation(store: DefiningGameState, location: number) {
+  return makeFull($setOrClearHyperFocusLocation(store, location));
+}
+
+function getTestStateWith(initialData: Partial<DefiningGameState>): FullState {
+  const state = makeFull(createInitialState(initialData));
 
   // tests are ported from the C# version which has a more primitive version of "do we need to burn
   // an action to figure out the new target location?": whereas it just checks to see if the target
@@ -971,15 +1000,16 @@ function getEnrichedStateWith(initialData: Partial<DefiningGameState>): ReturnTy
   // action every time its state changed in a way that could theoretically affect the target - even
   // if the target didn't change! ...but I want the tests as close to the C# version as possible for
   // the initial port (at least), so by default let's set it up so that we DON'T burn actions.
-  return enrich(createInitialState({
-    ...enrichedState,
-    previousTargetLocationEvidence: enrichedState.targetLocationEvidence(),
+  return makeFull(createInitialState({
+    ...state,
+    previousTargetLocationEvidence: state.targetLocationEvidence,
   }));
 }
 
 function initialGameStateFor(victoryLocationYamlKey: VictoryLocationYamlKey): Partial<DefiningGameState> {
   const defs = BAKED_DEFINITIONS_BY_VICTORY_LANDMARK[victoryLocationYamlKey];
   return {
+    defs,
     lactoseIntolerant: false,
     victoryLocationYamlKey,
     aurasGrantedByItemNetworkId: new Map(ALL_AURAS.map(aura => [networkIdLookup[aura], [aura]])),

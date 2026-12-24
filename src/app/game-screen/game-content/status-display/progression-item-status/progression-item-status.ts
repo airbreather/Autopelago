@@ -14,7 +14,7 @@ import { List } from 'immutable';
 import { type AutopelagoUniqueItemKey, PROGRESSION_ITEMS_BY_VICTORY_LOCATION } from '../../../../data/items';
 import { BAKED_DEFINITIONS_FULL } from '../../../../data/resolved-definitions';
 import type { AutopelagoClientAndData } from '../../../../data/slot-data';
-import type { enrich } from '../../../../game/enriched-state';
+import type { FullStateSignals } from '../../../../game/full-state';
 import { createEmptyTooltipContext, TooltipBehavior, type TooltipOriginProps } from '../../../../tooltip-behavior';
 import { PerformanceInsensitiveAnimatableState } from '../performance-insensitive-animatable-state';
 
@@ -185,7 +185,7 @@ export class ProgressionItemStatus {
   readonly #dialog = inject(Dialog);
   readonly #performanceInsensitiveAnimatableState = inject(PerformanceInsensitiveAnimatableState);
   readonly game = input.required<AutopelagoClientAndData>();
-  readonly gameState = input.required<ReturnType<typeof enrich>>();
+  readonly gameState = input.required<FullStateSignals>();
   protected readonly ratCount = this.#performanceInsensitiveAnimatableState.ratCount.asReadonly();
   protected readonly items: Signal<readonly ItemModel[]>;
   readonly #tooltipOrigin = signal<CurrentTooltipOriginProps | null>(null);
@@ -199,7 +199,7 @@ export class ProgressionItemStatus {
 
   readonly #hintedItems = computed<ReadonlyMap<AutopelagoUniqueItemKey, Hint>>(() => {
     const result = new Map<AutopelagoUniqueItemKey, Hint>();
-    const lookup = this.gameState().uniqueItemsByNetworkId;
+    const lookup = this.gameState().uniqueItemsByNetworkId();
     for (const hint of this.#hintsForMe()) {
       const item = lookup.get(hint.item.id);
       if (item) {
@@ -210,7 +210,7 @@ export class ProgressionItemStatus {
   });
 
   protected readonly ratHints = computed<List<Hint>>(() => {
-    const ratCountLookup = this.gameState().ratCountByItemNetworkId;
+    const ratCountLookup = this.gameState().ratCountByItemNetworkId();
     return this.#hintsForMe().filter(hint => ratCountLookup.has(hint.item.id));
   });
 
@@ -229,7 +229,7 @@ export class ProgressionItemStatus {
 
   constructor() {
     this.items = computed(() => {
-      const victoryLocationYamlKey = this.gameState().victoryLocationYamlKey;
+      const victoryLocationYamlKey = this.gameState().victoryLocationYamlKey();
       return [{
         index: 0,
         id: 'rats',

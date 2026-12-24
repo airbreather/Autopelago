@@ -1,8 +1,9 @@
+import { signal } from '@angular/core';
 import { List } from 'immutable';
 import { uniformInt } from 'pure-rand/distribution/uniformInt';
 import { purify } from 'pure-rand/utils/purify';
 import type { DefiningGameState } from './defining-state';
-import { enrich } from './enriched-state';
+import { makeFull } from './full-state';
 import { targetLocationEvidenceEquals } from './target-location-evidence';
 
 const pureUniformInt = purify(uniformInt);
@@ -55,14 +56,17 @@ function getPermanentRollModifier(ratCount: number) {
   return rolling;
 }
 
-export function advance(store: ReturnType<typeof enrich>): DefiningGameState {
-  if (store.impendingDoom) {
+export function advance(state: DefiningGameState): DefiningGameState {
+  if (state.impendingDoom) {
     // don't queue up more new animatable actions.
-    return store.definingState;
+    return state;
   }
-  if (!store.canEventuallyAdvance()) {
+
+  const result = signal(state);
+  const fullState = makeFull(result);
+  if (!fullState.canEventuallyAdvance()) {
     return {
-      ...store.definingState,
+      ...state,
       foodFactor: 0,
       luckFactor: 0,
       energyFactor: 0,
@@ -81,31 +85,30 @@ export function advance(store: ReturnType<typeof enrich>): DefiningGameState {
   let multi = 0;
   let isFirstCheck = true;
   let bumpMercyModifierForNextTime = false;
-  const { allLocations, moonCommaThe } = store.defs();
-  const result = { ...store.definingState };
+  const { defs: { allLocations, moonCommaThe } } = state;
 
-  if (result.sluggishCarryover) {
+  if (result().sluggishCarryover) {
     remainingActions--;
-    result.sluggishCarryover = false;
+    result.update(prev => ({ ...prev, sluggishCarryover: false }));
   }
 
-  if (result.foodFactor < 0) {
+  if (result().foodFactor < 0) {
     remainingActions--;
-    result.foodFactor++;
+    result.update(prev => ({ ...prev, foodFactor: prev.foodFactor + 1 }));
   }
-  else if (result.foodFactor > 0) {
+  else if (result().foodFactor > 0) {
     remainingActions++;
-    result.foodFactor--;
+    result.update(prev => ({ ...prev, foodFactor: prev.foodFactor - 1 }));
   }
 
-  if (result.distractionCounter > 0) {
+  if (result().distractionCounter > 0) {
     // being startled takes priority over a distraction. you just saw a ghost, you're not
     // thinking about the Rubik's Cube that you got at about the same time!
-    if (result.startledCounter === 0) {
+    if (result().startledCounter === 0) {
       remainingActions = 0;
     }
 
-    result.distractionCounter--;
+    result.update(prev => ({ ...prev, distractionCounter: prev.distractionCounter - 1 }));
   }
 
   let confirmedTarget = false;
@@ -114,33 +117,32 @@ export function advance(store: ReturnType<typeof enrich>): DefiningGameState {
   // (only) movement. in the past, this was uncapped, which basically meant that the player
   // would often teleport great distances, which was against the spirit of the whole thing.
   let energyBank = remainingActions;
-  while (remainingActions > 0 && store.canEventuallyAdvance()) {
-    store = enrich(result);
+  while (remainingActions > 0 && fullState.canEventuallyAdvance()) {
     --remainingActions;
     if (!confirmedTarget) {
-      const targetLocationEvidence = store.targetLocationEvidence();
-      if (!targetLocationEvidenceEquals(result.previousTargetLocationEvidence, targetLocationEvidence)) {
-        if (result.startledCounter > 0) {
+      const targetLocationEvidence = fullState.targetLocationEvidence();
+      if (!targetLocationEvidenceEquals(result().previousTargetLocationEvidence, targetLocationEvidence)) {
+        if (result().startledCounter > 0) {
           ++remainingActions;
         }
 
-        result.previousTargetLocationEvidence = targetLocationEvidence;
+        result.update(prev => ({ ...prev, previousTargetLocationEvidence: targetLocationEvidence }));
         confirmedTarget = true;
         continue;
       }
     }
 
     let moved = false;
-    const targetLocation = store.targetLocation();
-    if (result.currentLocation !== targetLocation) {
-      if (result.energyFactor < 0) {
+    const targetLocationResult = fullState.targetLocationResult();
+    if (result().currentLocation !== targetLocationResult.location) {
+      if (result().energyFactor < 0) {
         --remainingActions;
-        result.energyFactor++;
+        result.update(prev => ({ ...prev, energyFactor: prev.energyFactor + 1 }));
       }
-      else if (result.energyFactor > 0 && energyBank > 0) {
+      else if (result().energyFactor > 0 && energyBank > 0) {
         ++remainingActions;
         --energyBank;
-        result.energyFactor--;
+        result.update(prev => ({ ...prev, energyFactor: prev.energyFactor - 1 }));
       }
 
       // we're not in the right spot, so we're going to move at least a bit. playtesting
@@ -148,63 +150,71 @@ export function advance(store: ReturnType<typeof enrich>): DefiningGameState {
       // combat this, every time the player decides to move, they can advance up to three
       // whole spaces towards their target. this keeps the overall progression speed the
       // same in dense areas.
-      const route = store.targetLocationRoute();
+      const route = targetLocationResult.path;
       let j = 0;
-      while (route[j] !== result.currentLocation) {
+      while (route[j] !== result().currentLocation) {
         j++;
         if (j >= route.length) {
           throw new Error('route did not contain the current location!');
         }
       }
-      for (let i = 0; i < 3 && result.currentLocation !== targetLocation; i++) {
-        result.outgoingAnimatableActions = result.outgoingAnimatableActions.push({
-          type: 'move',
-          fromLocation: result.currentLocation,
-          toLocation: result.currentLocation = route[++j],
-        });
+      for (let i = 0; i < 3 && result().currentLocation !== targetLocationResult.location; i++) {
+        result.update(prev => ({
+          ...prev,
+          currentLocation: route[j + 1],
+          outgoingAnimatableActions: prev.outgoingAnimatableActions.push({
+            type: 'move',
+            fromLocation: prev.currentLocation,
+            toLocation: route[j + 1],
+          }),
+        }));
+        ++j;
         moved = true;
       }
     }
 
-    store = enrich(result);
-    let currentLocationIsChecked = !!store.locationIsChecked()[result.currentLocation];
-    if (result.currentLocation === moonCommaThe?.location || (!moved && result.startledCounter === 0 && !currentLocationIsChecked)) {
+    let currentLocationIsChecked = !!fullState.locationIsChecked()[result().currentLocation];
+    if (result().currentLocation === moonCommaThe?.location || (!moved && result().startledCounter === 0 && !currentLocationIsChecked)) {
       let unlucky = false;
       let lucky = false;
       let stylish = false;
       let success: boolean;
-      if (result.currentLocation === moonCommaThe?.location) {
+      if (result().currentLocation === moonCommaThe?.location) {
         success = true;
       }
       else {
-        if (result.luckFactor < 0) {
+        if (result().luckFactor < 0) {
           unlucky = true;
-          result.luckFactor++;
+          result.update(prev => ({ ...prev, luckFactor: prev.luckFactor + 1 }));
         }
-        else if (result.luckFactor > 0) {
+        else if (result().luckFactor > 0) {
           lucky = true;
-          result.luckFactor--;
+          result.update(prev => ({ ...prev, luckFactor: prev.luckFactor - 1 }));
         }
 
-        if (result.styleFactor > 0 && !lucky) {
-          result.styleFactor--;
+        if (result().styleFactor > 0 && !lucky) {
+          result.update(prev => ({ ...prev, styleFactor: prev.styleFactor - 1 }));
           stylish = true;
         }
 
         success = lucky;
       }
       if (!success) {
-        let d20: number;
-        [d20, result.prng] = pureUniformInt(result.prng, 1, 20);
+        let d20 = -1;
+        result.update((prev) => {
+          const nxt = { ...prev };
+          [d20, nxt.prng] = pureUniformInt(prev.prng, 1, 20);
+          return nxt;
+        });
         const roll = modifyRoll({
           d20,
-          ratCount: store.ratCount(),
-          mercy: result.mercyFactor,
+          ratCount: fullState.ratCount(),
+          mercy: result().mercyFactor,
           stylish,
           unlucky,
           multi: multi++,
         });
-        success = roll >= allLocations[result.currentLocation].abilityCheckDC;
+        success = roll >= allLocations[result().currentLocation].abilityCheckDC;
         if (isFirstCheck && !success) {
           bumpMercyModifierForNextTime = true;
         }
@@ -213,41 +223,46 @@ export function advance(store: ReturnType<typeof enrich>): DefiningGameState {
       }
 
       if (success) {
-        result.outgoingCheckedLocations = result.outgoingCheckedLocations.push(result.currentLocation);
-        result.checkedLocations = result.checkedLocations.add(result.currentLocation);
-        // only push exactly one at a time, even if we will be checking multiple locations
-        // during this advance() call. the action type allows for multiple because that's
-        // what happens when the server dumps a bunch on us.
-        result.outgoingAnimatableActions = result.outgoingAnimatableActions.push({
-          type: 'check-locations',
-          locations: [result.currentLocation],
-        });
-        result.mercyFactor = 0;
+        result.update(prev => ({
+          ...prev,
+          outgoingCheckedLocations: prev.outgoingCheckedLocations.push(prev.currentLocation),
+          checkedLocations: prev.checkedLocations.add(prev.currentLocation),
+          // only push exactly one at a time, even if we will be checking multiple locations
+          // during this advance() call. the action type allows for multiple because that's
+          // what happens when the server dumps a bunch on us.
+          outgoingAnimatableActions: prev.outgoingAnimatableActions.push({
+            type: 'check-locations',
+            locations: [prev.currentLocation],
+          }),
+          mercyFactor: 0,
+        }));
         bumpMercyModifierForNextTime = false;
         currentLocationIsChecked = true;
       }
     }
 
-    if (result.currentLocation === targetLocation && currentLocationIsChecked) {
-      if (result.hyperFocusLocation === targetLocation) {
-        result.hyperFocusLocation = null;
-      }
-
-      result.userRequestedLocations = result.userRequestedLocations.filter(l => l.location !== targetLocation);
-
-      // this is sometimes redundant with the effect in onInit, but I think that it's
-      // also required here because microtasks aren't scheduled until after we return.
-      result.auraDrivenLocations = result.auraDrivenLocations.filter(l => l !== targetLocation);
+    if (result().currentLocation === targetLocationResult.location && currentLocationIsChecked) {
+      result.update(prev => ({
+        ...prev,
+        hyperFocusLocation: prev.hyperFocusLocation === targetLocationResult.location
+          ? null
+          : prev.hyperFocusLocation,
+        userRequestedLocations: prev.userRequestedLocations.filter(l => l.location !== targetLocationResult.location),
+        auraDrivenLocations: prev.auraDrivenLocations.filter(l => l !== targetLocationResult.location),
+      }));
     }
   }
 
-  result.sluggishCarryover = remainingActions < 0;
-  if (result.startledCounter > 0) {
-    result.startledCounter--;
-  }
-  if (bumpMercyModifierForNextTime) {
-    result.mercyFactor++;
-  }
-
-  return result;
+  result.update((prev) => {
+    const nxt = { ...prev };
+    nxt.sluggishCarryover = remainingActions < 0;
+    if (nxt.startledCounter > 0) {
+      nxt.startledCounter--;
+    }
+    if (bumpMercyModifierForNextTime) {
+      nxt.mercyFactor++;
+    }
+    return nxt;
+  });
+  return result();
 }

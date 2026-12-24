@@ -1,5 +1,5 @@
 import { Component, computed, effect, type ElementRef, inject, input, viewChild } from '@angular/core';
-import type { enrich } from '../../../../game/enriched-state';
+import type { FullStateSignals } from '../../../../game/full-state';
 import type { makePlayerToken } from '../../../../utils/make-player-token';
 import { PerformanceInsensitiveAnimatableState } from '../../status-display/performance-insensitive-animatable-state';
 
@@ -110,7 +110,7 @@ const RAT_THOUGHTS_LACTOSE_INTOLERANT = [
   `,
 })
 export class PlayerTooltip {
-  readonly gameState = input.required<ReturnType<typeof enrich>>();
+  readonly gameState = input.required<FullStateSignals>();
   readonly playerToken = input.required<ReturnType<typeof makePlayerToken>>();
   readonly #performanceInsensitiveAnimatableState = inject(PerformanceInsensitiveAnimatableState);
 
@@ -139,7 +139,7 @@ export class PlayerTooltip {
   });
 
   protected readonly ratThought = computed(() => {
-    const ratThoughts = this.gameState().lactoseIntolerant ? RAT_THOUGHTS_LACTOSE_INTOLERANT : RAT_THOUGHTS_LACTOSE;
+    const ratThoughts = this.gameState().lactoseIntolerant() ? RAT_THOUGHTS_LACTOSE_INTOLERANT : RAT_THOUGHTS_LACTOSE;
     return ratThoughts[Math.floor(Math.random() * ratThoughts.length)];
   });
 }

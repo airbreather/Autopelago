@@ -1,32 +1,39 @@
 import BitArray from '@bitarray/typedarray';
 import Queue from 'yocto-queue';
 import type { DefiningGameState } from './defining-state';
-import { enrich } from './enriched-state';
 import { killPlayerBeginPatch } from './rat-poison';
+import type { RegionLocks } from './region-locks';
 
-export function receiveItems(store: ReturnType<typeof enrich>, items: Iterable<number>): DefiningGameState {
-  const { allLocations } = store.defs();
-  if (!store.canEventuallyAdvance()) {
-    const receivedItemNetworkIds = store.receivedItemNetworkIds.push(...items);
+interface ReceiveItemsOptions {
+  state: DefiningGameState;
+  regionLocks: Pick<RegionLocks, 'regionIsHardLocked'>;
+  canEventuallyAdvance: boolean;
+  items: Iterable<number>;
+}
+export function receiveItemsPatch({ state, regionLocks, canEventuallyAdvance, items }: ReceiveItemsOptions): DefiningGameState {
+  const { defs } = state;
+  const { allLocations } = defs;
+  if (!canEventuallyAdvance) {
+    const receivedItemNetworkIds = state.receivedItemNetworkIds.push(...items);
     return {
-      ...store.definingState,
+      ...state,
       receivedItemNetworkIds,
       processedReceivedItemCount: receivedItemNetworkIds.size,
     };
   }
 
-  const result = { ...store.definingState };
+  const result = { ...state };
   result.outgoingAuraDrivenLocations = result.outgoingAuraDrivenLocations.withMutations((oa) => {
     result.auraDrivenLocations = result.auraDrivenLocations.withMutations((a) => {
       result.receivedItemNetworkIds = result.receivedItemNetworkIds.withMutations((r) => {
-        const auraLookup = store.aurasGrantedByItemNetworkId;
+        const auraLookup = state.aurasGrantedByItemNetworkId;
         const locs = allLocations;
-        const checkedLocations = store.checkedLocations;
+        const checkedLocations = state.checkedLocations;
         let auraDrivenLocationsSet: Set<number> | null = null;
         let visitedProgression: BitArray | null = null;
         let visitedTrap: BitArray | null = null;
         function addLocation(include: Readonly<BitArray>, visited: BitArray) {
-          const { regionIsHardLocked } = store.regionLocks();
+          const { regionIsHardLocked } = regionLocks;
           const q = new Queue<number>();
 
           function tryEnqueue(loc: number) {
@@ -160,7 +167,7 @@ export function receiveItems(store: ReturnType<typeof enrich>, items: Iterable<n
                   subtractConfidence = true;
                 }
                 else {
-                  Object.assign(result, killPlayerBeginPatch(enrich(result)));
+                  Object.assign(result, killPlayerBeginPatch({ defs }));
                   if (!result.impendingDoom) {
                     result.impendingDoom = true;
                     result.outgoingAnimatableActions = result.outgoingAnimatableActions.push({

@@ -1,5 +1,5 @@
 import type BitArray from '@bitarray/typedarray';
-import type { List } from 'immutable';
+import type { List, Set as ImmutableSet } from 'immutable';
 import type { Weighted } from './weighted-sampler';
 
 export function arraysEqual<T extends readonly unknown[]>(a: T | null | undefined, b: T | null | undefined) {
@@ -71,6 +71,46 @@ export function bitArraysEqual(a: Readonly<BitArray>, b: Readonly<BitArray>) {
   }
   for (let i = 0; i < a.length; i++) {
     if (a[i] !== b[i]) {
+      return false;
+    }
+  }
+  return true;
+}
+
+export function setsEqual<T extends ReadonlySet<unknown>>(a: T | null | undefined, b: T | null | undefined) {
+  if (a === b) {
+    return true;
+  }
+
+  if (!a || !b) {
+    return false;
+  }
+
+  if (a.size !== b.size) {
+    return false;
+  }
+  for (const aVal of a) {
+    if (!b.has(aVal)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+export function immutableSetsEqual<T extends ImmutableSet<unknown>>(a: T | null | undefined, b: T | null | undefined) {
+  if (a === b) {
+    return true;
+  }
+
+  if (!a || !b) {
+    return false;
+  }
+
+  if (a.size !== b.size) {
+    return false;
+  }
+  for (const aVal of a) {
+    if (!b.has(aVal)) {
       return false;
     }
   }

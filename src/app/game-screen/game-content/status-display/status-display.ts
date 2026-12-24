@@ -1,6 +1,6 @@
 import { Component, input } from '@angular/core';
 import type { AutopelagoClientAndData } from '../../../data/slot-data';
-import type { enrich } from '../../../game/enriched-state';
+import type { FullStateSignals } from '../../../game/full-state';
 
 import { AurasDisplay } from './auras-display/auras-display';
 import { PlayerNameAndNavigation } from './player-name-and-navigation/player-name-and-navigation';
@@ -53,5 +53,5 @@ import { ProgressionItemStatus } from './progression-item-status/progression-ite
 })
 export class StatusDisplay {
   readonly game = input.required<AutopelagoClientAndData>();
-  readonly gameState = input.required<ReturnType<typeof enrich>>();
+  readonly gameState = input.required<FullStateSignals>();
 }

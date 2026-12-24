@@ -1,6 +1,7 @@
 import type { PlayersManager } from '@airbreather/archipelago.js';
+import type BitArray from '@bitarray/typedarray';
 import type { DefiningGameState } from './defining-state';
-import type { enrich } from './enriched-state';
+import type { RegionLocks } from './region-locks';
 
 interface AlreadyAuraDriven {
   kind: 'already-aura-driven';
@@ -36,12 +37,22 @@ export function addUserRequestedLocation(store: DefiningGameState, userSlot: num
     : { kind: 'newly-added', newState };
 }
 
-export function getMessageForAddUserRequestedLocationResult(store: ReturnType<typeof enrich>, loc: number, requestingSlotNumber: number, result: AddUserRequestedLocationResult, probablyPlayerAlias: string, players: PlayersManager) {
-  const { allLocations } = store.defs();
+interface GetAddMessageOptions {
+  state: DefiningGameState;
+  regionLocks: RegionLocks;
+  locationIsChecked: Readonly<BitArray>;
+  loc: number;
+  requestingSlotNumber: number;
+  result: AddUserRequestedLocationResult;
+  probablyPlayerAlias: string;
+  players: PlayersManager;
+}
+export function getMessageForAddUserRequestedLocationResult({ state, regionLocks, locationIsChecked, loc, requestingSlotNumber, result, probablyPlayerAlias, players }: GetAddMessageOptions) {
+  const { defs: { allLocations } } = state;
   // get the true name of it
   const exactLocName = allLocations[loc].name;
   if (result.kind === 'already-aura-driven') {
-    return store.locationIsProgression[loc]
+    return state.locationIsProgression[loc]
       ? `Don't worry, ${probablyPlayerAlias}, a little bird already told me ALL about ${exactLocName}.`
       : `Don't worry, ${probablyPlayerAlias}, I'm already on my way to ${exactLocName} after getting an anonymous tip about it.`;
   }
@@ -57,11 +68,11 @@ export function getMessageForAddUserRequestedLocationResult(store: ReturnType<ty
     return `OK, I'll prioritize ${exactLocName} for you, ${probablyPlayerAlias}. Just so you know, ${firstRequestingUser} already asked me to go there first, but I'll remember that you want me to go there too, in case they change their mind.`;
   }
 
-  if (store.regionLocks().regionIsHardLocked[allLocations[loc].regionLocationKey[0]]) {
+  if (regionLocks.regionIsHardLocked[allLocations[loc].regionLocationKey[0]]) {
     return `I'll keep it in mind that ${exactLocName} is important to you, ${probablyPlayerAlias}. I can't get there just yet, though, so please be patient with me...`;
   }
 
-  if (store.locationIsChecked()[loc]) {
+  if (locationIsChecked[loc]) {
     return `OK, ${probablyPlayerAlias}, I'll go back to ${exactLocName}. I've already sent out its item before, but I trust you!`;
   }
 
@@ -108,8 +119,17 @@ export function removeUserRequestedLocation(store: DefiningGameState, userSlot: 
     ? { kind: 'removed-only', newState }
     : { kind: 'removed-partial', otherUserSlots: [...alreadyRequested.filter(l => !toDelete.has(l)).map(l => l.userSlot)], newState };
 }
-export function getMessageForRemoveUserRequestedLocationResult(store: ReturnType<typeof enrich>, loc: number, requestingSlotNumber: number, result: RemoveUserRequestedLocationResult, probablyPlayerAlias: string, players: PlayersManager) {
-  const { allLocations } = store.defs();
+
+interface GetRemoveMessageOptions {
+  state: DefiningGameState;
+  loc: number;
+  requestingSlotNumber: number;
+  result: RemoveUserRequestedLocationResult;
+  probablyPlayerAlias: string;
+  players: PlayersManager;
+}
+export function getMessageForRemoveUserRequestedLocationResult({ state, loc, requestingSlotNumber, result, probablyPlayerAlias, players }: GetRemoveMessageOptions) {
+  const { defs: { allLocations } } = state;
   // get the true name of it
   const exactLocName = allLocations[loc].name;
   if (result.kind === 'not-requested') {
