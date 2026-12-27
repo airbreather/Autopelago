@@ -979,16 +979,19 @@ function receiveItems(state: FullState, items: Iterable<number>) {
   return makeFull($receiveItems({ ...state, items }));
 }
 
-function addUserRequestedLocation(store: DefiningGameState, userSlot: number, location: number) {
-  const baseResult = $addUserRequestedLocation(store, userSlot, location);
+function addUserRequestedLocation(state: DefiningGameState, userSlot: number, location: number) {
+  const baseResult = $addUserRequestedLocation(state, userSlot, location);
   return {
     ...baseResult,
     newState: makeFull(baseResult.newState),
   };
 }
 
-function setOrClearHyperFocusLocation(store: DefiningGameState, location: number) {
-  return makeFull($setOrClearHyperFocusLocation(store, location));
+function setOrClearHyperFocusLocation(state: DefiningGameState, location: number) {
+  return makeFull({
+    ...state,
+    ...$setOrClearHyperFocusLocation(state, location),
+  });
 }
 
 function getTestStateWith(initialData: Partial<DefiningGameState>): FullState {

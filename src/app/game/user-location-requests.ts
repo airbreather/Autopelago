@@ -17,19 +17,19 @@ interface NewlyAdded {
   newState: DefiningGameState;
 }
 type AddUserRequestedLocationResult = AlreadyAuraDriven | AlreadyRequested | NewlyAdded;
-export function addUserRequestedLocation(store: DefiningGameState, userSlot: number, location: number): AddUserRequestedLocationResult {
-  if (store.auraDrivenLocations.includes(location)) {
-    return { kind: 'already-aura-driven', newState: store };
+export function addUserRequestedLocation(state: DefiningGameState, userSlot: number, location: number): AddUserRequestedLocationResult {
+  if (state.auraDrivenLocations.includes(location)) {
+    return { kind: 'already-aura-driven', newState: state };
   }
 
-  const alreadyRequested = store.userRequestedLocations.filter(l => l.location === location);
+  const alreadyRequested = state.userRequestedLocations.filter(l => l.location === location);
   if (alreadyRequested.size > 0 && alreadyRequested.some(l => l.userSlot === userSlot)) {
-    return { kind: 'already-requested', userSlots: [...alreadyRequested.map(l => l.userSlot)], newState: store };
+    return { kind: 'already-requested', userSlots: [...alreadyRequested.map(l => l.userSlot)], newState: state };
   }
 
   const newState = {
-    ...store,
-    userRequestedLocations: store.userRequestedLocations.push({ location, userSlot }),
+    ...state,
+    userRequestedLocations: state.userRequestedLocations.push({ location, userSlot }),
   };
 
   return alreadyRequested.size > 0
@@ -98,22 +98,22 @@ interface RemovedOnly {
   newState: DefiningGameState;
 }
 type RemoveUserRequestedLocationResult = NotRequested | OnlyRequestedForOthers | RemovedPartial | RemovedOnly;
-export function removeUserRequestedLocation(store: DefiningGameState, userSlot: number, location: number): RemoveUserRequestedLocationResult {
-  const alreadyRequested = store.userRequestedLocations.filter(l => l.location === location);
+export function removeUserRequestedLocation(state: DefiningGameState, userSlot: number, location: number): RemoveUserRequestedLocationResult {
+  const alreadyRequested = state.userRequestedLocations.filter(l => l.location === location);
   if (alreadyRequested.size === 0) {
-    return { kind: 'not-requested', newState: store };
+    return { kind: 'not-requested', newState: state };
   }
 
   const toDelete = new Set(userSlot === 0
     ? alreadyRequested
     : alreadyRequested.filter(l => l.userSlot === userSlot));
   if (toDelete.size === 0) {
-    return { kind: 'only-requested-for-others', otherUserSlots: [...alreadyRequested.map(l => l.userSlot)], newState: store };
+    return { kind: 'only-requested-for-others', otherUserSlots: [...alreadyRequested.map(l => l.userSlot)], newState: state };
   }
 
   const newState = {
-    ...store,
-    userRequestedLocations: store.userRequestedLocations.filter(l => !toDelete.has(l)),
+    ...state,
+    userRequestedLocations: state.userRequestedLocations.filter(l => !toDelete.has(l)),
   };
   return toDelete.size === alreadyRequested.size
     ? { kind: 'removed-only', newState }
